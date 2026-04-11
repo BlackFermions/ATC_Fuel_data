@@ -1,0 +1,19 @@
+<?php
+/**
+ * IMPORTANTE: Este es un archivo de EJEMPLO
+ * 
+ * Para usar este proyecto:
+ * 1. Copia este archivo como "config.php"
+ * 2. Reemplaza los valores con tus credenciales reales
+ * 3. NO subas config.php a Git (está en .gitignore)
+ */
+
+define('TENANT_ID',     'tu_tenant_id_aqui');
+define('CLIENT_ID',     'tu_client_id_aqui');
+define('CLIENT_SECRET', 'tu_client_secret_aqui');
+
+define('SITE_ID',          'tu_site_id_aqui');
+define('SHAREPOINT_URL',   'https://atcmovil.sharepoint.com/sites/tecnologia');
+define('LIST_CONDUCTORES', 'tu_list_id_conductores');
+define('LIST_VEHICULOS',   'tu_list_id_vehiculos');
+define('LIST_KILOMETRAJE', 'tu_list_id_kilometraje');

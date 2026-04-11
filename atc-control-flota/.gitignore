@@ -12,6 +12,11 @@ dist
 dist-ssr
 *.local
 .env
+.env.local
+
+# Archivos sensibles con credenciales
+backend/config.php
+.htaccess
 
 # Editor directories and files
 .vscode/*
