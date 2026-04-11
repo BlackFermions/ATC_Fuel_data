@@ -1,0 +1,103 @@
+.nav {
+  background: linear-gradient(135deg, #0a1e45, #1a3a6b);
+  color: white;
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.25);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  min-height: 54px;
+}
+
+/* Izquierda: logo + títulos */
+.navLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.navLogo {
+  height: 38px;
+  object-fit: contain;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.navTitles {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.navTitle {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: white;
+}
+
+.navSub {
+  font-size: 0.72rem;
+  color: rgba(255,255,255,0.65);
+  letter-spacing: 0.2px;
+}
+
+/* Derecha: botones */
+.navRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.backBtn {
+  background: rgba(255,255,255,0.15);
+  border: none;
+  color: white;
+  cursor: pointer;
+  font-size: 0.83rem;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 8px;
+  transition: background 0.2s;
+}
+
+.backBtn:hover {
+  background: rgba(255,255,255,0.25);
+}
+
+.logoutBtn {
+  background: none;
+  border: 1px solid rgba(255,255,255,0.35);
+  color: white;
+  cursor: pointer;
+  font-size: 0.8rem;
+  padding: 5px 14px;
+  border-radius: 8px;
+  transition: background 0.2s;
+}
+
+.logoutBtn:hover {
+  background: rgba(255,255,255,0.15);
+}
+
+@media (max-width: 480px) {
+  .nav {
+    padding: 10px 14px;
+  }
+
+  .navLogo {
+    height: 26px;
+  }
+
+  .navTitle {
+    font-size: 0.85rem;
+  }
+
+  .backBtn, .logoutBtn {
+    font-size: 0.75rem;
+    padding: 5px 10px;
+  }
+}

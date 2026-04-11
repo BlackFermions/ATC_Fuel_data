@@ -1,33 +1,35 @@
 import axios from 'axios';
-import { GRAPH_URL, SITE_ID, LIST_IDS } from '../utils/constants';
 
-const graphApi = axios.create({
-  baseURL: `${GRAPH_URL}/sites/${SITE_ID}`,
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL,
 });
 
-export const getConductor = async (correo, pin, token) => {
-  try {
-    // 1. Pedimos todos los ítems de la lista (sin filtro de Microsoft)
-    // Usamos expand=fields para traer Correo, PIN, etc.
-    const response = await graphApi.get(`/lists/${LIST_IDS.CONDUCTORES}/items?expand=fields`, {
-      headers: { 
-        Authorization: `Bearer ${token}`
-      }
-    });
+export const getConductor = async (correo, pin) => {
+  const { data } = await api.post('/login.php', { correo, pin });
+  if (!data.success) throw new Error(data.error);
+  return { fields: data.conductor };
+};
 
-    const conductores = response.data.value;
+export const getVehiculos = async () => {
+  const { data } = await api.get('/vehiculos.php');
+  if (!data.success) throw new Error(data.error);
+  return data.vehiculos;
+};
 
-    // 2. Buscamos manualmente al conductor que coincida con los datos ingresados
-    const encontrado = conductores.find(item => {
-      const f = item.fields;
-      return f.Correo === correo && String(f.PIN) === String(pin);
-    });
+export const buscarRegistroHoy = async (title) => {
+  const { data } = await api.post('/buscar.php', { title });
+  if (!data.success) throw new Error(data.error);
+  return data; // { encontrado, registro? }
+};
 
-    // 3. Devolvemos el registro encontrado o null
-    return encontrado || null;
+export const guardarRegistro = async (payload) => {
+  const { data } = await api.post('/registro.php', payload);
+  if (!data.success) throw new Error(data.error || 'Error al guardar');
+  return data; // { itemId }
+};
 
-  } catch (error) {
-    console.error("Error obteniendo conductores:", error.response?.data || error.message);
-    throw error;
-  }
+export const subirRecibo = async (itemId, filename, base64, conductor, placa) => {
+  const { data } = await api.post('/recibo.php', { itemId, filename, base64, conductor, placa });
+  if (!data.success) throw new Error(JSON.stringify(data));
+  return data;
 };

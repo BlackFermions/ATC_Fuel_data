@@ -2,56 +2,215 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  height: 100vh;
-  background-color: #f4f7f6;
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 20% 50%, rgba(26, 82, 160, 0.25) 0%, transparent 60%),
+    radial-gradient(ellipse at 80% 20%, rgba(10, 50, 120, 0.2) 0%, transparent 55%),
+    radial-gradient(ellipse at 60% 85%, rgba(5, 25, 70, 0.3) 0%, transparent 50%),
+    linear-gradient(145deg, #060f1e 0%, #0d1f3c 30%, #0a1a35 60%, #071428 100%);
   padding: 20px;
 }
 
 .loginCard {
-  background: white;
-  padding: 2rem;
-  border-radius: 8px;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  background: #fff;
+  padding: 2.5rem 2.25rem 2rem;
+  border-radius: 16px;
+  box-shadow: 0 25px 70px rgba(0, 0, 0, 0.45);
   width: 100%;
-  max-width: 400px;
+  max-width: 420px;
   text-align: center;
 }
 
-.title {
-  color: #005a9e; /* Azul Microsoft corporativo */
-  margin-bottom: 0.5rem;
+/* Logo */
+.logoWrapper {
+  margin-bottom: 1.25rem;
 }
 
+.logo {
+  width: 150px;
+  max-width: 65%;
+  object-fit: contain;
+}
+
+.appName {
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: #0a1e45;
+  margin: 0 0 0.25rem;
+  letter-spacing: 0.3px;
+}
+
+.subtitle {
+  font-size: 0.82rem;
+  color: #888;
+  margin: 0 0 1.75rem;
+  letter-spacing: 0.2px;
+}
+
+/* Form */
 .form {
   display: flex;
   flex-direction: column;
-  gap: 15px;
-  margin-top: 20px;
+  gap: 14px;
+  text-align: left;
+}
+
+.inputGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #444;
+  letter-spacing: 0.2px;
+}
+
+.inputWrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.inputIcon {
+  position: absolute;
+  left: 12px;
+  color: #999;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
 }
 
 .input {
-  padding: 12px;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  font-size: 16px; /* Evita zoom automático en iOS */
+  width: 100%;
+  padding: 11px 42px 11px 38px;
+  border: 1.5px solid #e0e0e0;
+  border-radius: 9px;
+  font-size: 15px;
+  color: #1a1a1a;
+  background: #f8f9fc;
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+  box-sizing: border-box;
 }
 
+.input:focus {
+  outline: none;
+  border-color: #1a3a6b;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(26, 58, 107, 0.1);
+}
+
+.input::placeholder {
+  color: #c0c4cc;
+  font-size: 14px;
+}
+
+/* Eye button */
+.eyeBtn {
+  position: absolute;
+  right: 12px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #999;
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: 4px;
+  transition: color 0.2s;
+}
+
+.eyeBtn:hover {
+  color: #1a3a6b;
+}
+
+/* Error */
+.errorBox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff4f4;
+  border: 1px solid #f5c0c0;
+  border-left: 4px solid #e53e3e;
+  border-radius: 8px;
+  padding: 10px 14px;
+  color: #c0392b;
+  font-size: 13px;
+}
+
+/* Button */
 .button {
-  padding: 12px;
-  background-color: #005a9e;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 46px;
+  background: linear-gradient(135deg, #1a3a6b 0%, #0a1e45 100%);
   color: white;
   border: none;
-  border-radius: 4px;
-  font-weight: bold;
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 600;
   cursor: pointer;
-  transition: background 0.3s;
+  letter-spacing: 0.4px;
+  transition: opacity 0.2s, transform 0.15s, box-shadow 0.2s;
+  box-shadow: 0 4px 15px rgba(10, 30, 69, 0.35);
+  margin-top: 4px;
+}
+
+.button:hover:not(:disabled) {
+  opacity: 0.92;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(10, 30, 69, 0.45);
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: 0 3px 10px rgba(10, 30, 69, 0.3);
 }
 
 .button:disabled {
-  background-color: #ccc;
+  background: #c8d0dc;
+  box-shadow: none;
+  cursor: not-allowed;
 }
 
-.error {
-  color: #d93025;
-  font-size: 14px;
+/* Spinner */
+.spinner {
+  width: 20px;
+  height: 20px;
+  border: 2.5px solid rgba(255,255,255,0.3);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  display: inline-block;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Footer */
+.footer {
+  margin-top: 1.75rem;
+  font-size: 10.5px;
+  color: #bbb;
+  letter-spacing: 0.2px;
+}
+
+/* Responsive */
+@media (max-width: 480px) {
+  .loginCard {
+    padding: 2rem 1.5rem 1.75rem;
+    border-radius: 14px;
+  }
+
+  .logo {
+    width: 120px;
+  }
+
+  .appName {
+    font-size: 1.15rem;
+  }
 }
