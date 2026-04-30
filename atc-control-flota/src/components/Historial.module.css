@@ -199,6 +199,68 @@
   text-decoration: underline;
 }
 
+.observaciones {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  color: #555;
+  line-height: 1.4;
+}
+
+.cardBadges {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.badgeCheck {
+  background: #dcfce7;
+  color: #15803d;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 12px;
+}
+
+.badgePendiente {
+  background: #f3f4f6;
+  color: #9ca3af;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 12px;
+}
+
+.cardConductor {
+  font-size: 0.78rem;
+  color: #1a3a6b;
+  font-weight: 600;
+  margin: 2px 0 6px;
+}
+
+.checkBtn {
+  background: #1a3a6b;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 5px 14px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.checkBtn:hover { background: #0a1e45; }
+
+.checkBtnDone {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1.5px solid #86efac;
+  border-radius: 8px;
+  padding: 5px 14px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.checkBtnDone:hover { background: #bbf7d0; }
+
 /* Cards móvil */
 .list {
   display: flex;

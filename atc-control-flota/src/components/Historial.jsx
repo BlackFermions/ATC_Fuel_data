@@ -5,16 +5,20 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from 'recharts';
 import styles from './Historial.module.css';
+import { marcarCheck } from '../api/graphApi';
+import ConfirmModal from './ConfirmModal';
 
 const api = axios.create({ baseURL: import.meta.env.VITE_API_URL });
 
 const fmt = (v) => v ?? '—';
 
-const Historial = ({ usuario, vehiculoSeleccionado }) => {
-  const [registros,   setRegistros]   = useState([]);
-  const [cargando,    setCargando]    = useState(true);
-  const [error,       setError]       = useState('');
+const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
+  const [registros,    setRegistros]    = useState([]);
+  const [cargando,     setCargando]     = useState(true);
+  const [error,        setError]        = useState('');
   const [vistaGrafica, setVistaGrafica] = useState(false);
+  const [checkeando,   setCheckeando]   = useState(null);
+  const [confirm,      setConfirm]      = useState(null); // { registro } | null
 
   // Filtros
   const [filtroPeriodo, setFiltroPeriodo] = useState('todos'); // 'hoy' | 'semana' | 'mes' | 'todos'
@@ -24,14 +28,35 @@ const Historial = ({ usuario, vehiculoSeleccionado }) => {
 
   useEffect(() => {
     setCargando(true);
-    api.post('/historial.php', { conductor: usuario.Title, placa })
+    const payload = esSupervisor
+      ? { supervisor: true, placa }
+      : { conductor: usuario.Title, placa };
+    api.post('/historial.php', payload)
       .then(({ data }) => {
         if (data.success) setRegistros(data.registros);
         else setError(data.error);
       })
       .catch(() => setError('No se pudo cargar el historial.'))
       .finally(() => setCargando(false));
-  }, [usuario.Title, placa]);
+  }, [usuario.Title, placa, esSupervisor]);
+
+  const handleCheck = (r) => setConfirm({ registro: r });
+
+  const confirmarCheck = async () => {
+    const r = confirm.registro;
+    setConfirm(null);
+    setCheckeando(r.id);
+    try {
+      await marcarCheck(r.id, !r.Check);
+      setRegistros(prev => prev.map(x =>
+        x.id === r.id ? { ...x, Check: !r.Check } : x
+      ));
+    } catch {
+      alert('Error al actualizar el check');
+    } finally {
+      setCheckeando(null);
+    }
+  };
 
   // Aplicar filtros
   const registrosFiltrados = useMemo(() => {
@@ -84,6 +109,7 @@ const Historial = ({ usuario, vehiculoSeleccionado }) => {
   if (error)    return <div className={styles.errorBox}>⚠ {error}</div>;
 
   return (
+    <>
     <div className={styles.page}>
       <div className={styles.container}>
 
@@ -178,6 +204,7 @@ const Historial = ({ usuario, vehiculoSeleccionado }) => {
               <thead>
                 <tr>
                   <th>Fecha</th>
+                  {esSupervisor && <th>Conductor</th>}
                   <th>Vehículo</th>
                   <th>Km Inicio</th>
                   <th>Km Final</th>
@@ -187,12 +214,15 @@ const Historial = ({ usuario, vehiculoSeleccionado }) => {
                   <th>Costo</th>
                   <th>Km Recarga</th>
                   <th>Recibo</th>
+                  <th>Observaciones</th>
+                  <th>Verificado</th>
                 </tr>
               </thead>
               <tbody>
                 {registrosFiltrados.map(r => (
                   <tr key={r.id}>
                     <td>{(r.Title || '').split('_')[0]}</td>
+                    {esSupervisor && <td>{fmt(r.Conductor)}</td>}
                     <td>{fmt(r.Vehiculo_ID)}</td>
                     <td>{fmt(r.Km_inicio)}</td>
                     <td>{fmt(r.Km_final)}</td>
@@ -202,6 +232,22 @@ const Historial = ({ usuario, vehiculoSeleccionado }) => {
                     <td>{r.Costo ? `S/ ${r.Costo}` : '—'}</td>
                     <td>{fmt(r.Km_recarga)}</td>
                     <td>{r.Recibo ? <a href={r.Recibo} target="_blank" rel="noreferrer" className={styles.reciboLink}>Ver →</a> : '—'}</td>
+                    <td>{r.Observaciones || '—'}</td>
+                    <td>
+                      {esSupervisor ? (
+                        <button
+                          className={r.Check ? styles.checkBtnDone : styles.checkBtn}
+                          onClick={() => handleCheck(r)}
+                          disabled={checkeando === r.id}
+                        >
+                          {checkeando === r.id ? '...' : r.Check ? '✓ Verificado' : 'Verificar'}
+                        </button>
+                      ) : (
+                        r.Check
+                          ? <span className={styles.badgeCheck}>✓ Verificado</span>
+                          : <span className={styles.badgePendiente}>Pendiente</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -213,8 +259,15 @@ const Historial = ({ usuario, vehiculoSeleccionado }) => {
                 <div key={r.id} className={styles.card}>
                   <div className={styles.cardHeader}>
                     <span className={styles.cardTitle}>{(r.Title || '').split('_')[0]} — {fmt(r.Vehiculo_ID)}</span>
-                    {r.Recarga_Combustible && <span className={styles.badge}>⛽ Recarga</span>}
+                    <div className={styles.cardBadges}>
+                      {r.Recarga_Combustible && <span className={styles.badge}>⛽ Recarga</span>}
+                      {r.Check
+                    ? <span className={styles.badgeCheck}>✓ Verificado</span>
+                    : <span className={styles.badgePendiente}>Pendiente</span>
+                  }
+                    </div>
                   </div>
+                  {esSupervisor && <p className={styles.cardConductor}>{r.Conductor}</p>}
                   <div className={styles.row}>
                     {r.Km_inicio != null && <div className={styles.stat}><span className={styles.statLabel}>Km inicio</span><span className={styles.statValue}>{r.Km_inicio}</span></div>}
                     {r.Km_final  != null && <div className={styles.stat}><span className={styles.statLabel}>Km final</span><span className={styles.statValue}>{r.Km_final}</span></div>}
@@ -228,6 +281,17 @@ const Historial = ({ usuario, vehiculoSeleccionado }) => {
                     </div>
                   )}
                   {r.Recibo && <a href={r.Recibo} target="_blank" rel="noreferrer" className={styles.reciboLink}>Ver recibo →</a>}
+                  {r.Observaciones && <p className={styles.observaciones}><strong>Obs:</strong> {r.Observaciones}</p>}
+                  {esSupervisor && (
+                    <button
+                      className={r.Check ? styles.checkBtnDone : styles.checkBtn}
+                      onClick={() => handleCheck(r)}
+                      disabled={checkeando === r.id}
+                      style={{ marginTop: 8, width: '100%' }}
+                    >
+                      {checkeando === r.id ? '...' : r.Check ? '✓ Verificado' : 'Verificar registro'}
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
@@ -235,6 +299,18 @@ const Historial = ({ usuario, vehiculoSeleccionado }) => {
         )}
       </div>
     </div>
+
+    {confirm && (
+      <ConfirmModal
+        titulo={confirm.registro.Check ? '¿Quitar verificación?' : '¿Verificar registro?'}
+        detalle={`${(confirm.registro.Title || '').split('_')[0]}  •  ${confirm.registro.Conductor}  •  ${confirm.registro.Vehiculo_ID}`}
+        labelConfirmar={confirm.registro.Check ? 'Sí, quitar' : 'Sí, verificar'}
+        variante={confirm.registro.Check ? 'peligro' : 'exito'}
+        onConfirm={confirmarCheck}
+        onCancel={() => setConfirm(null)}
+      />
+    )}
+    </>
   );
 };
 

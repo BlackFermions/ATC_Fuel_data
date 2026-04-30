@@ -1,0 +1,93 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;   /* bottom-sheet en móvil */
+  justify-content: center;
+  padding: 0;
+  animation: fadeIn 0.15s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.sheet {
+  background: #fff;
+  width: 100%;
+  max-width: 480px;
+  border-radius: 20px 20px 0 0;
+  padding: 28px 24px 36px;
+  animation: slideUp 0.2s ease;
+}
+
+@keyframes slideUp {
+  from { transform: translateY(40px); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+
+/* En pantallas grandes, mostrar como modal centrado */
+@media (min-width: 540px) {
+  .overlay { align-items: center; padding: 24px; }
+  .sheet   { border-radius: 16px; max-width: 400px; }
+}
+
+.titulo {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #0a1e45;
+  margin: 0 0 10px;
+  text-align: center;
+}
+
+.detalle {
+  font-size: 0.85rem;
+  color: #64748b;
+  text-align: center;
+  margin: 0 0 24px;
+  line-height: 1.5;
+  background: #f8fafc;
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+
+.botones {
+  display: flex;
+  gap: 10px;
+}
+
+.btnCancelar {
+  flex: 1;
+  padding: 14px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  color: #64748b;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btnCancelar:active { background: #f1f5f9; }
+
+.btnConfirmar {
+  flex: 1;
+  padding: 14px;
+  border: none;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  color: #fff;
+}
+
+.btn_primario  { background: #1a3a6b; }
+.btn_primario:active  { background: #0a1e45; }
+
+.btn_peligro   { background: #dc2626; }
+.btn_peligro:active   { background: #b91c1c; }
+
+.btn_exito     { background: #16a34a; }
+.btn_exito:active     { background: #15803d; }

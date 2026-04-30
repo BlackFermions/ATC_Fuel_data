@@ -345,6 +345,25 @@
   font-size: 13px;
 }
 
+.reportarBtn {
+  display: block;
+  margin-top: 6px;
+  background: none;
+  border: none;
+  color: #c0392b;
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 2px 0;
+  opacity: 0.8;
+}
+.reportarBtn:disabled {
+  color: #27ae60;
+  text-decoration: none;
+  cursor: default;
+  opacity: 1;
+}
+
 /* Success */
 .successBox {
   background: #f0fdf4;

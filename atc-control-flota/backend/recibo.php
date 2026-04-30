@@ -12,6 +12,7 @@ $input    = json_decode(file_get_contents('php://input'), true);
 $itemId   = $input['itemId']   ?? '';
 $filename = preg_replace('/[^a-zA-Z0-9._-]/', '_', $input['filename'] ?? 'recibo.jpg');
 $base64   = $input['base64']   ?? '';
+$campo    = $input['campo']    ?? 'Recibo'; // columna destino en la lista
 
 if (!$itemId || !$base64) {
     echo json_encode(['success' => false, 'error' => 'Faltan datos para subir el recibo']);
@@ -66,9 +67,14 @@ $meses = ['','Enero','Febrero','Marzo','Abril','Mayo','Junio',
            'Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 $mes       = $meses[(int)date('n')];
 $anio      = date('Y');
-$conductor = preg_replace('/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ _-]/', '', $input['conductor'] ?? 'Sin_Conductor');
-$placa     = preg_replace('/[^a-zA-Z0-9-]/', '', $input['placa'] ?? 'Sin_Placa');
-$carpeta   = "Recibos/{$mes}_{$anio}/{$conductor}/{$placa}";
+$conductor  = preg_replace('/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ _-]/', '', $input['conductor'] ?? 'Sin_Conductor');
+$placa      = preg_replace('/[^a-zA-Z0-9-]/', '', $input['placa'] ?? 'Sin_Placa');
+$subcarpeta = match($campo) {
+    'Km_inicial_Foto' => 'km_inicial',
+    'Km_final_Foto'   => 'km_final',
+    default           => 'recibo',
+};
+$carpeta = "Recibos/{$mes}_{$anio}/{$conductor}/{$placa}/{$subcarpeta}";
 
 // ── Subir archivo a biblioteca de documentos via Graph API ─────────────────
 // Se guarda en: SharePoint > Documents > Recibos > Abril_2026 > Conductor > Placa > {filename}
@@ -116,7 +122,7 @@ if ($fileUrl) {
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_CUSTOMREQUEST  => 'PATCH',
-        CURLOPT_POSTFIELDS     => json_encode(['Recibo' => $fileUrl]),
+        CURLOPT_POSTFIELDS     => json_encode([$campo => $fileUrl]),
         CURLOPT_HTTPHEADER     => [
             "Authorization: Bearer $token",
             "Content-Type: application/json",

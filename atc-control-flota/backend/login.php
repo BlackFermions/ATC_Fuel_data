@@ -10,9 +10,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit(0);
 }
 
-$input = json_decode(file_get_contents('php://input'), true);
+$input  = json_decode(file_get_contents('php://input'), true);
 $correo = trim($input['correo'] ?? '');
-$pin    = trim($input['pin'] ?? '');
+$pin    = trim($input['pin']    ?? '');
+$modo   = trim($input['modo']   ?? 'conductor');
 
 if (!$correo || !$pin) {
     echo json_encode(['success' => false, 'error' => 'Correo y PIN son requeridos']);
@@ -41,8 +42,10 @@ if (!isset($tokenData['access_token'])) {
 
 $token = $tokenData['access_token'];
 
-// 2. Consultar lista de Conductores
-$url = "https://graph.microsoft.com/v1.0/sites/" . SITE_ID . "/lists/" . LIST_CONDUCTORES . "/items?expand=fields";
+// 2. Elegir lista según el modo de acceso
+$listId = ($modo === 'supervisor') ? LIST_SUPERVISORES : LIST_CONDUCTORES;
+
+$url = "https://graph.microsoft.com/v1.0/sites/" . SITE_ID . "/lists/" . $listId . "/items?expand=fields";
 $ch  = curl_init($url);
 curl_setopt_array($ch, [
     CURLOPT_RETURNTRANSFER => true,
@@ -51,17 +54,22 @@ curl_setopt_array($ch, [
 $data = json_decode(curl_exec($ch), true);
 curl_close($ch);
 
-// 3. Buscar conductor por correo y PIN
+// 3. Buscar usuario por correo y PIN (soporta columna "PIN" y "Pin")
 $conductor = null;
 foreach ($data['value'] ?? [] as $item) {
-    $f = $item['fields'];
-    if (($f['Correo'] ?? '') === $correo && (string)($f['PIN'] ?? '') === (string)$pin) {
+    $f        = $item['fields'];
+    $pinLista = trim((string)($f['PIN'] ?? $f['Pin'] ?? ''));
+    if (($f['Correo'] ?? '') === $correo && $pinLista === (string)$pin) {
         $conductor = $f;
         break;
     }
 }
 
 if ($conductor) {
+    $cargo = strtolower(trim($conductor['Cargo'] ?? ''));
+    if ($modo === 'supervisor' || $cargo === 'supervisor') {
+        $conductor['esSupervisor'] = true;
+    }
     echo json_encode(['success' => true, 'conductor' => $conductor]);
 } else {
     echo json_encode(['success' => false, 'error' => 'Correo o PIN incorrectos']);

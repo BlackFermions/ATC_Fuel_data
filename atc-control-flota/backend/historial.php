@@ -8,11 +8,12 @@ header('Access-Control-Allow-Headers: Content-Type');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') exit(0);
 
-$input     = json_decode(file_get_contents('php://input'), true);
-$conductor = trim($input['conductor'] ?? '');
-$placa     = trim($input['placa']     ?? ''); // opcional
+$input      = json_decode(file_get_contents('php://input'), true);
+$conductor  = trim($input['conductor']  ?? '');
+$placa      = trim($input['placa']      ?? ''); // opcional
+$supervisor = !empty($input['supervisor']); // modo supervisor: trae todos
 
-if (!$conductor) {
+if (!$supervisor && !$conductor) {
     echo json_encode(['success' => false, 'error' => 'Falta el conductor']);
     exit;
 }
@@ -55,14 +56,15 @@ curl_close($ch);
 $registros = [];
 foreach ($data['value'] ?? [] as $item) {
     $f = $item['fields'];
-    if (trim($f['Conductor'] ?? '') !== $conductor) continue;
+    // Filtro por conductor (salvo modo supervisor)
+    if (!$supervisor && trim($f['Conductor'] ?? '') !== $conductor) continue;
     // Filtro opcional por placa
     if ($placa && trim($f['Vehiculo_ID'] ?? '') !== $placa) continue;
     $registros[] = array_merge(
         ['id' => $item['id'], 'createdDateTime' => $item['createdDateTime']],
         $f
     );
-    if (count($registros) >= 60) break;
+    if (count($registros) >= 200) break;
 }
 
 echo json_encode(['success' => true, 'registros' => $registros]);

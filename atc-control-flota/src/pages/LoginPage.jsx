@@ -16,19 +16,27 @@ const EyeIcon = ({ open }) => open ? (
 );
 
 const LoginPage = ({ onLoginSuccess }) => {
-  const [correo, setCorreo]     = useState('');
-  const [pin, setPin]           = useState('');
-  const [showPin, setShowPin]   = useState(false);
-  const [error, setError]       = useState('');
-  const [loading, setLoading]   = useState(false);
+  const [correo,         setCorreo]         = useState('');
+  const [pin,            setPin]            = useState('');
+  const [showPin,        setShowPin]        = useState(false);
+  const [error,          setError]          = useState('');
+  const [loading,        setLoading]        = useState(false);
+  const [modoSupervisor, setModoSupervisor] = useState(false);
+
+  const handleToggle = (e) => {
+    setModoSupervisor(e.target.checked);
+    setError('');
+    setCorreo('');
+    setPin('');
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
-
     try {
-      const conductor = await getConductor(correo.trim(), pin.trim());
+      const modo = modoSupervisor ? 'supervisor' : 'conductor';
+      const conductor = await getConductor(correo.trim(), pin.trim(), modo);
       onLoginSuccess(conductor.fields);
     } catch (err) {
       const msg = err.message || '';
@@ -44,16 +52,45 @@ const LoginPage = ({ onLoginSuccess }) => {
     }
   };
 
+  const sup = modoSupervisor;
+
   return (
-    <div className={styles.loginContainer}>
+    <div className={`${styles.loginContainer} ${sup ? styles.supervisorContainer : ''}`}>
       <div className={styles.loginCard}>
 
         <div className={styles.logoWrapper}>
-          <img src="/ATC_logo_oficial.png" alt="ATC Movil" className={styles.logo} />
+          <img
+            src={sup ? '/ATC_LOGO_supervisor.png' : '/ATC_logo_oficial.png'}
+            alt="ATC Movil"
+            className={styles.logo}
+          />
         </div>
 
-        <h2 className={styles.appName}>ATC Móvil</h2>
-        <p className={styles.subtitle}>Control de Combustible y Kilometraje</p>
+        <h2 className={`${styles.appName} ${sup ? styles.supervisorAppName : ''}`}>
+          {sup ? 'ATC Supervisor' : 'ATC Móvil'}
+        </h2>
+        <p className={styles.subtitle}>
+          {sup ? 'Panel de Supervisión de Flota' : 'Control de Combustible y Kilometraje'}
+        </p>
+
+        {/* Toggle de modo */}
+        <div className={styles.toggleRow}>
+          <span className={`${styles.toggleLabel} ${!sup ? styles.toggleLabelConductor : ''}`}>
+            Conductor
+          </span>
+          <label className={styles.toggle} aria-label="Cambiar modo">
+            <input
+              type="checkbox"
+              className={styles.toggleInput}
+              checked={sup}
+              onChange={handleToggle}
+            />
+            <span className={`${styles.toggleSlider} ${sup ? styles.toggleSliderSupervisor : ''}`} />
+          </label>
+          <span className={`${styles.toggleLabel} ${sup ? styles.toggleLabelSupervisor : ''}`}>
+            Supervisor
+          </span>
+        </div>
 
         <form className={styles.form} onSubmit={handleSubmit}>
 
@@ -67,7 +104,7 @@ const LoginPage = ({ onLoginSuccess }) => {
                 </svg>
               </span>
               <input
-                className={styles.input}
+                className={`${styles.input} ${sup ? styles.supervisorInput : ''}`}
                 type="email"
                 placeholder="correo@ejemplo.com"
                 value={correo}
@@ -88,7 +125,7 @@ const LoginPage = ({ onLoginSuccess }) => {
                 </svg>
               </span>
               <input
-                className={styles.input}
+                className={`${styles.input} ${sup ? styles.supervisorInput : ''}`}
                 type={showPin ? 'text' : 'password'}
                 placeholder="••••"
                 value={pin}
@@ -119,10 +156,12 @@ const LoginPage = ({ onLoginSuccess }) => {
             </div>
           )}
 
-          <button className={styles.button} type="submit" disabled={loading}>
-            {loading ? (
-              <span className={styles.spinner} />
-            ) : 'Ingresar'}
+          <button
+            className={`${styles.button} ${sup ? styles.supervisorButton : ''}`}
+            type="submit"
+            disabled={loading}
+          >
+            {loading ? <span className={styles.spinner} /> : (sup ? 'Ingresar como Supervisor' : 'Ingresar')}
           </button>
 
         </form>

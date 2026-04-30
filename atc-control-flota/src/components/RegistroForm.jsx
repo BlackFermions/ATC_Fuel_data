@@ -1,8 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import styles from './RegistroForm.module.css';
-import { buscarRegistroHoy, guardarRegistro, subirRecibo } from '../api/graphApi';
+import { buscarRegistroHoy, guardarRegistro, subirRecibo, subirFoto, reportarError } from '../api/graphApi';
 
-const hoyISO  = () => new Date().toISOString().split('T')[0];
+const hoyISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+};
 const hoyText = () => new Date().toLocaleDateString('es-PE', {
   weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
 });
@@ -33,25 +36,53 @@ const ResumenDia = ({ accion, registro, onVolver }) => {
   );
 };
 
+const parsearMensaje = (rawError) => {
+  try {
+    const d = JSON.parse(rawError);
+    const e = d.error ?? '';
+    if (e.includes('Faltan datos'))       return 'La foto es demasiado grande o no llegó al servidor.';
+    if (e.includes('Imagen inválida'))    return 'La foto no pudo procesarse. Intenta con otra imagen.';
+    if (e.includes('subir archivo'))      return 'No se pudo guardar la foto en el servidor.';
+    if (e.includes('autenti'))            return 'Error de autenticación con el servidor.';
+    if (e.includes('crear registro') || e.includes('guardar'))
+                                          return 'No se pudo guardar el registro. Verifica tu conexión.';
+    return e || 'Error inesperado. Toca "Reportar" para avisarme.';
+  } catch {
+    if (/network|failed to fetch/i.test(rawError)) return 'Sin conexión. Verifica tu red e intenta de nuevo.';
+    return rawError || 'Error al enviar el registro.';
+  }
+};
+
 // ─── Componente principal ─────────────────────────────────────────────────────
 const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
   const [buscando, setBuscando] = useState(false);
   const [registro, setRegistro] = useState(null);
   const [modo,     setModo]     = useState(null); // 'form' | 'completo'
-  const [enviando, setEnviando] = useState(false);
-  const [exito,    setExito]    = useState(false);
-  const [error,    setError]    = useState('');
+  const [enviando,      setEnviando]      = useState(false);
+  const [exito,         setExito]         = useState(false);
+  const [error,         setError]         = useState('');
+  const [errorDetalle,  setErrorDetalle]  = useState('');
+  const [reportado,     setReportado]     = useState(false);
 
-  const [kmInicio,  setKmInicio]  = useState('');
-  const [kmFinal,   setKmFinal]   = useState('');
-  const [kmRecarga, setKmRecarga] = useState('');
-  const [galones,   setGalones]   = useState('');
-  const [costo,     setCosto]     = useState('');
-  const [imagen,    setImagen]    = useState(null);
-  const [preview,   setPreview]   = useState(null);
-  const fileRef = useRef();
+  const [kmInicio,      setKmInicio]      = useState('');
+  const [kmFinal,       setKmFinal]       = useState('');
+  const [observaciones, setObservaciones] = useState('');
+  const [kmRecarga,     setKmRecarga]     = useState('');
+  const [galones,       setGalones]       = useState('');
+  const [costo,         setCosto]         = useState('');
+  const [imagen,        setImagen]        = useState(null);
+  const [preview,       setPreview]       = useState(null);
+  const [fotoInicio,    setFotoInicio]    = useState(null);
+  const [prevInicio,    setPrevInicio]    = useState(null);
+  const [fotoCierre,    setFotoCierre]    = useState(null);
+  const [prevCierre,    setPrevCierre]    = useState(null);
+  const fileRef       = useRef();
+  const fileInicioRef = useRef();
+  const fileCierreRef = useRef();
 
-  const placa = vehiculoInicial?.Placa || vehiculoInicial?.Title || '';
+  const placa    = vehiculoInicial?.Placa || vehiculoInicial?.Title || '';
+  const proyecto = [vehiculoInicial?.Proyecto, vehiculoInicial?.Subproyecto]
+    .filter(Boolean).join(' - ');
 
   // Siempre consulta al entrar para tener data fresca
   useEffect(() => {
@@ -93,10 +124,25 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
   };
 
   const toBase64 = (file) => new Promise((res, rej) => {
-    const r = new FileReader();
-    r.onload  = () => res(r.result);
-    r.onerror = rej;
-    r.readAsDataURL(file);
+    const MAX_PX = 1920;
+    const QUALITY = 0.82;
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      let { width, height } = img;
+      if (width > MAX_PX || height > MAX_PX) {
+        if (width > height) { height = Math.round(height * MAX_PX / width); width = MAX_PX; }
+        else                 { width  = Math.round(width  * MAX_PX / height); height = MAX_PX; }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width  = width;
+      canvas.height = height;
+      canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+      res(canvas.toDataURL('image/jpeg', QUALITY));
+    };
+    img.onerror = rej;
+    img.src = objectUrl;
   });
 
   const handleSubmit = async (e) => {
@@ -114,8 +160,15 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
           modo: 'inicio', Title: title,
           Conductor: usuario.Title, Vehiculo_ID: placa,
           Km_inicio: Number(kmInicio),
+          Proyecto: proyecto || null,
         });
         itemId = res.itemId;
+
+        if (fotoInicio) {
+          const base64   = await toBase64(fotoInicio);
+          const filename = `${title}_km_inicio.jpg`;
+          await subirFoto(itemId, filename, base64, usuario.Title, placa, 'Km_inicial_Foto');
+        }
 
       } else if (accion === 'cierre') {
         if (!registro?.id) {
@@ -132,13 +185,21 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
           modo: 'cierre', Title: title,
           Conductor: usuario.Title, Vehiculo_ID: placa,
           itemId: registro.id, Km_final: Number(kmFinal),
+          Observaciones: observaciones.trim() || null,
         });
         itemId = res.itemId;
+
+        if (fotoCierre) {
+          const base64   = await toBase64(fotoCierre);
+          const filename = `${title}_km_final.jpg`;
+          await subirFoto(itemId, filename, base64, usuario.Title, placa, 'Km_final_Foto');
+        }
 
       } else if (accion === 'combustible') {
         const res = await guardarRegistro({
           modo: 'combustible', Title: title,
           Conductor: usuario.Title, Vehiculo_ID: placa,
+          Proyecto: proyecto || null,
           itemId: registro?.id ?? null,
           Km_recarga: Number(kmRecarga),
           Galones:    Number(galones),
@@ -155,10 +216,29 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
 
       setExito(true);
     } catch (err) {
-      setError(err.message || 'Error al enviar el registro.');
+      const raw = err.message || 'Error desconocido';
+      setErrorDetalle(raw);
+      setReportado(false);
+      setError(parsearMensaje(raw));
     } finally {
       setEnviando(false);
     }
+  };
+
+  const handleReportar = async () => {
+    await reportarError({
+      conductor: usuario.Title,
+      accion,
+      placa,
+      error: errorDetalle,
+      contexto: {
+        'User-Agent':   navigator.userAgent,
+        'Resolución':   `${window.innerWidth}x${window.innerHeight}`,
+        'Timestamp':    new Date().toISOString(),
+        'Tamaño foto':  imagen ? `${(imagen.size / 1024 / 1024).toFixed(2)} MB` : 'N/A',
+      },
+    });
+    setReportado(true);
   };
 
   const badgeInfo = {
@@ -217,11 +297,36 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
 
                 {/* ── INICIO ── */}
                 {accion === 'inicio' && (
-                  <div className={styles.field}>
-                    <label className={styles.label}>Km inicial <span className={styles.required}>*</span></label>
-                    <input type="number" className={styles.input} placeholder="Ej: 45000"
-                      value={kmInicio} onChange={e => setKmInicio(e.target.value)} min="0" required />
-                  </div>
+                  <>
+                    <div className={styles.field}>
+                      <label className={styles.label}>Km inicial <span className={styles.required}>*</span></label>
+                      <input type="number" className={styles.input} placeholder="Ej: 45000"
+                        value={kmInicio} onChange={e => setKmInicio(e.target.value)} min="0" required />
+                    </div>
+                    <div className={styles.field}>
+                      <label className={styles.label}>Foto del tablero (km inicial)</label>
+                      <input ref={fileInicioRef} type="file" accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={e => {
+                          const f = e.target.files[0];
+                          if (!f) return;
+                          setFotoInicio(f);
+                          setPrevInicio(URL.createObjectURL(f));
+                        }} />
+                      {prevInicio ? (
+                        <div className={styles.previewWrapper}>
+                          <img src={prevInicio} alt="Km inicial" className={styles.previewImg} />
+                          <button type="button" className={styles.cambiarFotoBtn}
+                            onClick={() => fileInicioRef.current.click()}>Cambiar foto</button>
+                        </div>
+                      ) : (
+                        <button type="button" className={styles.fotoBtn}
+                          onClick={() => fileInicioRef.current.click()}>
+                          📷 Cámara o galería
+                        </button>
+                      )}
+                    </div>
+                  </>
                 )}
 
                 {/* ── CIERRE ── */}
@@ -240,6 +345,35 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
                       <label className={styles.label}>Km final <span className={styles.required}>*</span></label>
                       <input type="number" className={styles.input} placeholder="Ej: 45350"
                         value={kmFinal} onChange={e => setKmFinal(e.target.value)} min="0" required />
+                    </div>
+                    <div className={styles.field}>
+                      <label className={styles.label}>Observaciones</label>
+                      <textarea className={styles.input} placeholder="Incidentes, novedades u observaciones del recorrido..."
+                        value={observaciones} onChange={e => setObservaciones(e.target.value)}
+                        rows={3} style={{ resize: 'vertical' }} />
+                    </div>
+                    <div className={styles.field}>
+                      <label className={styles.label}>Foto del tablero (km final)</label>
+                      <input ref={fileCierreRef} type="file" accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={e => {
+                          const f = e.target.files[0];
+                          if (!f) return;
+                          setFotoCierre(f);
+                          setPrevCierre(URL.createObjectURL(f));
+                        }} />
+                      {prevCierre ? (
+                        <div className={styles.previewWrapper}>
+                          <img src={prevCierre} alt="Km final" className={styles.previewImg} />
+                          <button type="button" className={styles.cambiarFotoBtn}
+                            onClick={() => fileCierreRef.current.click()}>Cambiar foto</button>
+                        </div>
+                      ) : (
+                        <button type="button" className={styles.fotoBtn}
+                          onClick={() => fileCierreRef.current.click()}>
+                          📷 Cámara o galería
+                        </button>
+                      )}
                     </div>
                   </>
                 )}
@@ -268,7 +402,7 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
                     {/* Recibo */}
                     <div className={styles.field}>
                       <label className={styles.label}>Foto del recibo</label>
-                      <input ref={fileRef} type="file" accept="image/*" capture="environment"
+                      <input ref={fileRef} type="file" accept="image/*"
                         style={{ display: 'none' }} onChange={handleImagen} />
                       {preview ? (
                         <div className={styles.previewWrapper}>
@@ -279,14 +413,26 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
                       ) : (
                         <button type="button" className={styles.fotoBtn}
                           onClick={() => fileRef.current.click()}>
-                          📷 Tomar foto o subir imagen
+                          📷 Cámara o galería
                         </button>
                       )}
                     </div>
                   </>
                 )}
 
-                {error && <div className={styles.errorBox}>⚠ {error}</div>}
+                {error && (
+                  <div>
+                    <div className={styles.errorBox}>⚠ {error}</div>
+                    <button
+                      type="button"
+                      className={styles.reportarBtn}
+                      onClick={handleReportar}
+                      disabled={reportado}
+                    >
+                      {reportado ? '✓ Reporte enviado' : '📧 Reportar este error'}
+                    </button>
+                  </div>
+                )}
 
                 <button type="submit" className={styles.button} disabled={enviando}>
                   {enviando ? <span className={styles.spinner} /> : 'Guardar registro'}

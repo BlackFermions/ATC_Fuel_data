@@ -14,6 +14,7 @@ define('CLIENT_SECRET', 'tu_client_secret_aqui');
 
 define('SITE_ID',          'tu_site_id_aqui');
 define('SHAREPOINT_URL',   'https://atcmovil.sharepoint.com/sites/tecnologia');
-define('LIST_CONDUCTORES', 'tu_list_id_conductores');
-define('LIST_VEHICULOS',   'tu_list_id_vehiculos');
-define('LIST_KILOMETRAJE', 'tu_list_id_kilometraje');
+define('LIST_CONDUCTORES',  'tu_list_id_conductores');
+define('LIST_SUPERVISORES', 'tu_list_id_supervisores');
+define('LIST_VEHICULOS',    'tu_list_id_vehiculos');
+define('LIST_KILOMETRAJE',  'tu_list_id_kilometraje');

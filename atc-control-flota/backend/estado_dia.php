@@ -11,7 +11,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') exit(0);
 $input     = json_decode(file_get_contents('php://input'), true);
 $conductor = trim($input['conductor'] ?? '');
 $placa     = trim($input['placa']     ?? '');
-$hoy       = date('Y-m-d');
+// Usar la fecha local del cliente para evitar desfase horario (servidor UTC vs Lima UTC-5)
+$hoyRaw    = trim($input['hoy'] ?? '');
+$hoy       = preg_match('/^\d{4}-\d{2}-\d{2}$/', $hoyRaw) ? $hoyRaw : date('Y-m-d');
 
 if (!$conductor || !$placa) {
     echo json_encode(['success' => false, 'error' => 'Faltan datos']);

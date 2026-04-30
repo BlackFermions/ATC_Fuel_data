@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import LoginPage   from './pages/LoginPage';
-import Dashboard   from './pages/Dashboard';
-import RegistroForm from './components/RegistroForm';
-import Historial   from './components/Historial';
-import styles      from './App.module.css';
+import LoginPage      from './pages/LoginPage';
+import Dashboard      from './pages/Dashboard';
+import AdminDashboard from './pages/AdminDashboard';
+import RegistroForm   from './components/RegistroForm';
+import Historial      from './components/Historial';
+import styles         from './App.module.css';
 
 const STORAGE_KEY = 'atc_usuario';
 
@@ -38,6 +39,13 @@ function App() {
 
   if (!usuario) return <LoginPage onLoginSuccess={handleLogin} />;
 
+  // Determinación de rol
+  const cargo = (usuario.Cargo || '').toLowerCase().trim();
+  const esSupervisor   = cargo === 'supervisor'   || !!usuario.esSupervisor;
+  const esMantenimiento = cargo === 'mantenimiento';
+
+  if (esSupervisor) return <AdminDashboard usuario={usuario} onLogout={handleLogout} />;
+
   return (
     <div>
       {/* Nav */}
@@ -47,7 +55,7 @@ function App() {
           <div className={styles.navTitles}>
             <span className={styles.navTitle}>Control de Flota</span>
             <span className={styles.navSub}>
-              {vista === 'dashboard' ? 'ATC Móvil' : TITULOS[vista]}
+              {vista === 'dashboard' ? (esMantenimiento ? 'Mantenimiento' : 'ATC Móvil') : TITULOS[vista]}
             </span>
           </div>
         </div>
@@ -63,8 +71,18 @@ function App() {
       </nav>
 
       {/* Vistas */}
-      {vista === 'dashboard'   && <Dashboard usuario={usuario} onNavegar={setVista} vehiculoSeleccionado={vehiculo} onVehiculoChange={setVehiculo} />}
-      {vista === 'historial'   && <Historial usuario={usuario} vehiculoSeleccionado={vehiculo} />}
+      {vista === 'dashboard' && (
+        <Dashboard
+          usuario={usuario}
+          onNavegar={setVista}
+          vehiculoSeleccionado={vehiculo}
+          onVehiculoChange={setVehiculo}
+          esMantenimiento={esMantenimiento}
+        />
+      )}
+      {vista === 'historial' && (
+        <Historial usuario={usuario} vehiculoSeleccionado={vehiculo} esSupervisor={false} />
+      )}
       {(vista === 'inicio' || vista === 'cierre' || vista === 'combustible') && (
         <RegistroForm usuario={usuario} accion={vista} vehiculoInicial={vehiculo} onVolver={() => setVista('dashboard')} />
       )}

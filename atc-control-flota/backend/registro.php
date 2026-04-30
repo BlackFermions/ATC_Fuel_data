@@ -44,7 +44,7 @@ $token   = $tokenData['access_token'];
 $baseUrl = "https://graph.microsoft.com/v1.0/sites/" . SITE_ID . "/lists/" . LIST_KILOMETRAJE;
 
 // ── MODO INICIO ────────────────────────────────────────────────────────────
-$ahora = (new DateTime('now', new DateTimeZone('America/Lima')))->format('Y-m-d\TH:i:s');
+$ahora = gmdate('Y-m-d\TH:i:s\Z'); // UTC — formato requerido por Graph API
 
 if ($modo === 'inicio') {
     $fields = [
@@ -54,6 +54,9 @@ if ($modo === 'inicio') {
         'Km_inicio'   => (int)($input['Km_inicio'] ?? 0),
         'Fecha_Hora'  => $ahora,
     ];
+    if (!empty($input['Proyecto'])) {
+        $fields['Proyecto'] = $input['Proyecto'];
+    }
 
     $ch = curl_init("$baseUrl/items");
     curl_setopt_array($ch, [
@@ -84,6 +87,9 @@ if ($modo === 'inicio') {
         'Km_final'   => (int)($input['Km_final'] ?? 0),
         'Fecha_Hora' => $ahora,
     ];
+    if (!empty($input['Observaciones'])) {
+        $fields['Observaciones'] = $input['Observaciones'];
+    }
 
     $ch = curl_init("$baseUrl/items/$itemId/fields");
     curl_setopt_array($ch, [
@@ -137,6 +143,9 @@ if ($modo === 'inicio') {
         $fields['Title']       = $title;
         $fields['Conductor']   = $conductor;
         $fields['Vehiculo_ID'] = $vehiculoId;
+        if (!empty($input['Proyecto'])) {
+            $fields['Proyecto'] = $input['Proyecto'];
+        }
 
         $ch = curl_init("$baseUrl/items");
         curl_setopt_array($ch, [
