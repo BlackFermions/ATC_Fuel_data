@@ -1,9 +1,9 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
   ResponsiveContainer, BarChart, Bar, LineChart, Line,
-  XAxis, YAxis, CartesianGrid, Tooltip, Legend,
+  XAxis, YAxis, CartesianGrid, Tooltip, Legend, LabelList, Cell,
 } from 'recharts';
 import {
   getVehiculos, getConductores, getHistorialSupervisor,
@@ -30,7 +30,72 @@ const getPreset = (preset) => {
   return { desde: hoyStr, hasta: hoyStr };
 };
 
-const COLORES = ['#1a3a6b','#3b82f6','#ef4444','#22c55e','#f97316','#8b5cf6','#14b8a6','#f59e0b','#ec4899','#6366f1'];
+const COLORES  = ['#1a3a6b','#3b82f6','#ef4444','#22c55e','#f97316','#8b5cf6','#14b8a6','#f59e0b','#ec4899','#6366f1'];
+const DIAS_ES  = ['D','L','M','X','J','V','S'];
+const DIAS_NOM = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+const fmtDia   = (fecha) => { if (!fecha) return ''; const [y,m,d] = fecha.split('-').map(Number); return DIAS_ES[new Date(y,m-1,d).getDay()]; };
+const fmtTooltipFecha = (f) => { if (!f) return f; const [y,m,d] = f.split('-').map(Number); return `${DIAS_NOM[new Date(y,m-1,d).getDay()]} — ${f}`; };
+
+const MultiSelectVehiculos = ({ opciones, seleccionados, onChange }) => {
+  const [abierto, setAbierto] = useState(false);
+  const ref = useRef();
+  useEffect(() => {
+    const fn = (e) => { if (ref.current && !ref.current.contains(e.target)) setAbierto(false); };
+    document.addEventListener('mousedown', fn);
+    return () => document.removeEventListener('mousedown', fn);
+  }, []);
+  const toggle = (v) => onChange(seleccionados.includes(v) ? seleccionados.filter(x=>x!==v) : [...seleccionados, v]);
+  const label = seleccionados.length === 0 ? 'Todos los vehículos'
+    : seleccionados.length === 1 ? seleccionados[0]
+    : `${seleccionados.length} vehículos`;
+  return (
+    <div ref={ref} style={{position:'relative'}}>
+      <button type="button" className={styles.multiSelectBtn} onClick={()=>setAbierto(v=>!v)}>
+        {label} ▾
+      </button>
+      {abierto && (
+        <div className={styles.multiSelectDropdown}>
+          <label className={styles.multiSelectItem}>
+            <input type="checkbox" checked={seleccionados.length===0}
+              onChange={()=>onChange([])} readOnly={seleccionados.length===0} />
+            <span>Todos</span>
+          </label>
+          {opciones.map(v => (
+            <label key={v} className={styles.multiSelectItem}>
+              <input type="checkbox" checked={seleccionados.includes(v)} onChange={()=>toggle(v)} />
+              <span>{v}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const TooltipGalones = ({ active, payload, label }) => {
+  if (!active || !payload?.length) return null;
+  const d = payload[0].payload;
+  return (
+    <div style={{background:'white',border:'1.5px solid #e0e4ed',borderRadius:8,padding:'10px 14px',fontSize:12,boxShadow:'0 4px 12px rgba(0,0,0,0.1)'}}>
+      <p style={{margin:'0 0 6px',fontWeight:700,color:'#374151'}}>{fmtTooltipFecha(label)}</p>
+      <p style={{margin:'3px 0',color:'#22c55e'}}>⛽ <strong>{d.galones} gal</strong></p>
+      {d.kmRecarga > 0 && <p style={{margin:'3px 0',color:'#3b82f6'}}>📍 Km recarga: <strong>{d.kmRecarga.toLocaleString()} km</strong></p>}
+      {d.costo > 0    && <p style={{margin:'3px 0',color:'#f97316'}}>💰 Costo: <strong>S/ {d.costo}</strong></p>}
+    </div>
+  );
+};
+
+const CustomKmTick = ({ x, y, payload }) => {
+  const f = payload?.value || '';
+  if (!f) return null;
+  const [, m, d] = f.split('-');
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <text x={0} y={0} dy={13} textAnchor="middle" fill="#374151" fontSize={10}>{`${d}/${m}`}</text>
+      <text x={0} y={0} dy={26} textAnchor="middle" fill="#1a3a6b" fontSize={11} fontWeight={700}>{fmtDia(f)}</text>
+    </g>
+  );
+};
 
 const REG_CARDS = [
   { id: 'inicio',      icon: '🌅', label: 'Km Inicial',  desc: 'Registra el km al iniciar la jornada',  color: '#fef9c3', border: '#fde047', text: '#713f12', checkKey: 'tieneInicio' },
@@ -231,14 +296,14 @@ const AdminDashboard = ({ usuario, onLogout }) => {
   });
   const [histHasta, setHistHasta] = useState(() => hoyISO());
 
-  // Filtros gráficas
-  const [periodoGrafica, setPeriodoGrafica] = useState('mes');
-  const [filtroCond,     setFiltroCond]     = useState({ preset: 'semana', ...getPreset('semana') });
-  const [filtroProyecto, setFiltroProyecto] = useState('');
-  const [excluidos,      setExcluidos]      = useState([]);
-  const setPreset = (p) => setFiltroCond({ preset: p, ...getPreset(p) });
+  // Filtros gráficas (global — aplica a todos los sub-tabs)
+  const [graficaFiltro,   setGraficaFiltro]  = useState({ preset: 'hoy', ...getPreset('hoy') });
+  const [filtroProyecto,  setFiltroProyecto] = useState('');
+  const [filtroVehiculos, setFiltroVehiculos] = useState([]);
+  const [excluidos,       setExcluidos]      = useState([]);
+  const setGraficaPreset = (p) => setGraficaFiltro({ preset: p, ...getPreset(p) });
 
-  useEffect(() => { setExcluidos([]); }, [filtroCond.desde, filtroCond.hasta, filtroProyecto]);
+  useEffect(() => { setExcluidos([]); setFiltroVehiculos([]); }, [graficaFiltro.desde, graficaFiltro.hasta, filtroProyecto]);
 
   useEffect(() => {
     setRegVehiculo(null);
@@ -335,28 +400,83 @@ const AdminDashboard = ({ usuario, onLogout }) => {
     return proyectos.length > 0 ? vehiculos.filter(v => proyectos.includes(v.Proyecto)) : vehiculos;
   }, [vehiculos, regConductor]);
 
-  // ── Datos gráficas km / combustible ──────────────────────────────────────
+  // ── Vehículos disponibles en el período/proyecto seleccionado ────────────
+  const vehiculosDisp = useMemo(() => {
+    const { desde, hasta } = graficaFiltro;
+    return [...new Set(registros
+      .filter(r => {
+        const f = (r.Title||'').split('_')[0];
+        if (!f || f < desde || f > hasta) return false;
+        if (filtroProyecto && r.Proyecto !== filtroProyecto) return false;
+        return !!r.Vehiculo_ID;
+      })
+      .map(r => r.Vehiculo_ID)
+    )].sort();
+  }, [registros, graficaFiltro, filtroProyecto]);
+
+  // ── Datos gráficas combustible ────────────────────────────────────────────
   const datosGraficas = useMemo(() => {
-    const dias  = periodoGrafica==='semana' ? 7 : 30;
-    const corte = new Date(); corte.setDate(corte.getDate()-dias);
-    const filtrados = registros.filter(r => new Date(r.createdDateTime) >= corte);
+    const { desde, hasta } = graficaFiltro;
     const porDia = {};
-    filtrados.forEach(r => {
-      const fecha = (r.Title||'').split('_')[0]; if(!fecha) return;
-      if(!porDia[fecha]) porDia[fecha]={fecha,km:0,costo:0};
-      if(r.Km_inicio!=null&&r.Km_final!=null) porDia[fecha].km+=r.Km_final-r.Km_inicio;
-      if(r.Costo) porDia[fecha].costo+=r.Costo;
+    registros.forEach(r => {
+      const fecha = (r.Title||'').split('_')[0];
+      if(!fecha||fecha<desde||fecha>hasta) return;
+      if(filtroProyecto && r.Proyecto !== filtroProyecto) return;
+      if(filtroVehiculos.length > 0 && !filtroVehiculos.includes(r.Vehiculo_ID)) return;
+      if(!r.Recarga_Combustible) return;
+      if(!porDia[fecha]) porDia[fecha]={fecha,costo:0,galones:0,kmRecSum:0,kmRecCount:0};
+      if(r.Costo)      porDia[fecha].costo    += r.Costo;
+      if(r.Galones)    porDia[fecha].galones  += r.Galones;
+      if(r.Km_recarga){ porDia[fecha].kmRecSum += r.Km_recarga; porDia[fecha].kmRecCount++; }
     });
-    return Object.values(porDia).sort((a,b)=>a.fecha.localeCompare(b.fecha));
-  }, [registros, periodoGrafica]);
+    return Object.values(porDia)
+      .map(d => ({ ...d, kmRecarga: d.kmRecCount > 0 ? Math.round(d.kmRecSum / d.kmRecCount) : 0 }))
+      .sort((a,b)=>a.fecha.localeCompare(b.fecha));
+  }, [registros, graficaFiltro, filtroProyecto, filtroVehiculos]);
+
+  // ── Datos gráfica km diario ───────────────────────────────────────────────
+  const datosKm = useMemo(() => {
+    const { desde, hasta } = graficaFiltro;
+    const porDia = {};
+    registros.forEach(r => {
+      const fecha = (r.Title || '').split('_')[0];
+      if (!fecha || fecha < desde || fecha > hasta) return;
+      if (filtroProyecto && r.Proyecto !== filtroProyecto) return;
+      if (filtroVehiculos.length > 0 && !filtroVehiculos.includes(r.Vehiculo_ID)) return;
+      if (!porDia[fecha]) porDia[fecha] = { fecha, km: 0 };
+      if (r.Km_inicio != null && r.Km_final != null)
+        porDia[fecha].km += r.Km_final - r.Km_inicio;
+    });
+    return Object.values(porDia).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  }, [registros, graficaFiltro, filtroProyecto, filtroVehiculos]);
+
+  // ── Promedio km por día de semana ─────────────────────────────────────────
+  const promedioSemana = useMemo(() => {
+    const orden = [1,2,3,4,5,6,0]; // Lun→Dom
+    const acum  = {};
+    orden.forEach(i => { acum[i] = { km: 0, count: 0 }; });
+    datosKm.forEach(d => {
+      const [y,m,day] = d.fecha.split('-').map(Number);
+      const dow = new Date(y,m-1,day).getDay();
+      acum[dow].km    += d.km;
+      acum[dow].count += 1;
+    });
+    return orden.map(i => ({
+      dia:      DIAS_ES[i],
+      nombre:   DIAS_NOM[i],
+      promedio: acum[i].count > 0 ? Math.round(acum[i].km / acum[i].count) : 0,
+      dias:     acum[i].count,
+    }));
+  }, [datosKm]);
 
   // ── Datos gráfica conductores ─────────────────────────────────────────────
   const datosConductor = useMemo(() => {
-    const { desde, hasta } = filtroCond;
+    const { desde, hasta } = graficaFiltro;
     const base = registros.filter(r => {
       const f=(r.Title||'').split('_')[0];
       if(!f||f<desde||f>hasta) return false;
       if(filtroProyecto && r.Proyecto!==filtroProyecto) return false;
+      if(filtroVehiculos.length > 0 && !filtroVehiculos.includes(r.Vehiculo_ID)) return false;
       return true;
     });
     const proyectos = [...new Set(
@@ -389,11 +509,143 @@ const AdminDashboard = ({ usuario, onLogout }) => {
       }
     });
     const esPeriodo = desde!==hasta;
+    const abrevNombre = (n) => {
+      const p = n.trim().split(/\s+/);
+      return p.length > 1 ? `${p[0]} ${p[1][0].toUpperCase()}` : p[0];
+    };
     const lista = Object.values(porConductor)
-      .map(c=>({conductor:c.nombre.split(' ')[0],nombre:c.nombre,km:c.km,dias:c.dias.size,promedio:c.dias.size>0?Math.round(c.km/c.dias.size):0}))
+      .map(c=>({conductor:c.nombre.split(' ')[0],nombre:c.nombre,nombreCorto:abrevNombre(c.nombre),km:c.km,dias:c.dias.size,promedio:c.dias.size>0?Math.round(c.km/c.dias.size):0}))
       .sort((a,b)=>b.km-a.km);
     return { lista, kmPorFecha, esPeriodo, todosConductores, conductoresVis, proyectos };
-  }, [registros, filtroCond, filtroProyecto, excluidos]);
+  }, [registros, graficaFiltro, filtroProyecto, filtroVehiculos, excluidos]);
+
+  // ── Gasto de km específico ────────────────────────────────────────────────
+  const datosGastoKm = useMemo(() => {
+    const { desde, hasta } = graficaFiltro;
+
+    // Todos los registros con recarga (sin filtro de fecha para capturar la recarga anterior al período)
+    const recargas = registros.filter(r =>
+      r.Recarga_Combustible && r.Km_recarga && r.Galones &&
+      (!filtroProyecto || r.Proyecto === filtroProyecto) &&
+      (filtroVehiculos.length === 0 || filtroVehiculos.includes(r.Vehiculo_ID))
+    );
+
+    // Agrupar por vehículo y ordenar por km
+    const porVehiculo = {};
+    recargas.forEach(r => {
+      const v = r.Vehiculo_ID; if (!v) return;
+      if (!porVehiculo[v]) porVehiculo[v] = [];
+      porVehiculo[v].push({
+        fecha:   (r.Title||'').split('_')[0],
+        galones: Number(r.Galones),
+        km:      Number(r.Km_recarga),
+      });
+    });
+
+    const vehiculos  = Object.keys(porVehiculo).sort();
+    const porFecha   = {};
+
+    vehiculos.forEach(v => {
+      const recs = porVehiculo[v].sort((a,b) => a.km - b.km);
+      for (let i = 1; i < recs.length; i++) {
+        const prev = recs[i-1], curr = recs[i];
+        const dKm = curr.km - prev.km;
+        if (dKm <= 0) continue;
+        const f = curr.fecha;
+        if (f < desde || f > hasta) continue;
+        const gasto = parseFloat((curr.galones / dKm).toFixed(6));
+        if (!porFecha[f]) porFecha[f] = { fecha: f };
+        porFecha[f][v] = gasto;
+      }
+    });
+
+    const datos = Object.values(porFecha).sort((a,b) => a.fecha.localeCompare(b.fecha));
+
+    // Regresión lineal por vehículo → línea de tendencia
+    vehiculos.forEach(v => {
+      const pts = datos
+        .map((d, i) => d[v] != null ? { x: i, y: d[v] } : null)
+        .filter(Boolean);
+      if (pts.length < 2) return;
+      const n   = pts.length;
+      const sx  = pts.reduce((a,p) => a + p.x, 0);
+      const sy  = pts.reduce((a,p) => a + p.y, 0);
+      const sxy = pts.reduce((a,p) => a + p.x * p.y, 0);
+      const sx2 = pts.reduce((a,p) => a + p.x * p.x, 0);
+      const den = n * sx2 - sx * sx;
+      if (den === 0) return;
+      const slope     = (n * sxy - sx * sy) / den;
+      const intercept = (sy - slope * sx) / n;
+      datos.forEach((d, i) => {
+        d[`${v}_trend`] = parseFloat((slope * i + intercept).toFixed(6));
+      });
+    });
+
+    return { datos, vehiculos };
+  }, [registros, graficaFiltro, filtroProyecto, filtroVehiculos]);
+
+  // ── Precio por km ─────────────────────────────────────────────────────────
+  const datosPrecioKm = useMemo(() => {
+    const { desde, hasta } = graficaFiltro;
+
+    const recargas = registros.filter(r =>
+      r.Recarga_Combustible && r.Km_recarga && r.Costo &&
+      (!filtroProyecto || r.Proyecto === filtroProyecto) &&
+      (filtroVehiculos.length === 0 || filtroVehiculos.includes(r.Vehiculo_ID))
+    );
+
+    const porVehiculo = {};
+    recargas.forEach(r => {
+      const v = r.Vehiculo_ID; if (!v) return;
+      if (!porVehiculo[v]) porVehiculo[v] = [];
+      porVehiculo[v].push({
+        fecha:  (r.Title||'').split('_')[0],
+        costo:  Number(r.Costo),
+        km:     Number(r.Km_recarga),
+      });
+    });
+
+    const vehiculos = Object.keys(porVehiculo).sort();
+    const porFecha  = {};
+
+    vehiculos.forEach(v => {
+      const recs = porVehiculo[v].sort((a,b) => a.km - b.km);
+      for (let i = 1; i < recs.length; i++) {
+        const prev = recs[i-1], curr = recs[i];
+        const dKm = curr.km - prev.km;
+        if (dKm <= 0) continue;
+        const f = curr.fecha;
+        if (f < desde || f > hasta) continue;
+        const precio = parseFloat((curr.costo / dKm).toFixed(4));
+        if (!porFecha[f]) porFecha[f] = { fecha: f };
+        porFecha[f][v] = precio;
+      }
+    });
+
+    const datos = Object.values(porFecha).sort((a,b) => a.fecha.localeCompare(b.fecha));
+
+    // Regresión lineal por vehículo
+    vehiculos.forEach(v => {
+      const pts = datos
+        .map((d, i) => d[v] != null ? { x: i, y: d[v] } : null)
+        .filter(Boolean);
+      if (pts.length < 2) return;
+      const n   = pts.length;
+      const sx  = pts.reduce((a,p) => a + p.x, 0);
+      const sy  = pts.reduce((a,p) => a + p.y, 0);
+      const sxy = pts.reduce((a,p) => a + p.x * p.y, 0);
+      const sx2 = pts.reduce((a,p) => a + p.x * p.x, 0);
+      const den = n * sx2 - sx * sx;
+      if (den === 0) return;
+      const slope     = (n * sxy - sx * sy) / den;
+      const intercept = (sy - slope * sx) / n;
+      datos.forEach((d, i) => {
+        d[`${v}_trend`] = parseFloat((slope * i + intercept).toFixed(4));
+      });
+    });
+
+    return { datos, vehiculos };
+  }, [registros, graficaFiltro, filtroProyecto, filtroVehiculos]);
 
   // ── Preset historial ──────────────────────────────────────────────────────
   const aplicarPresetHist = (preset) => {
@@ -895,6 +1147,39 @@ const AdminDashboard = ({ usuario, onLogout }) => {
             {/* ── Gráficas (sub-tab) ── */}
             {tabHist === 'graficas' && (
               <>
+                {/* Filtro global */}
+                <div className={styles.graficaCard}>
+                  <div className={styles.rangoFechaRow}>
+                    <div className={styles.rangoFechaItem}>
+                      <span className={styles.rangoFechaLabel}>Desde</span>
+                      <input type="date" className={styles.filtroInput} value={graficaFiltro.desde}
+                        max={graficaFiltro.hasta}
+                        onChange={e=>setGraficaFiltro(prev=>({...prev,preset:'custom',desde:e.target.value}))} />
+                    </div>
+                    <div className={styles.rangoFechaItem}>
+                      <span className={styles.rangoFechaLabel}>Hasta</span>
+                      <input type="date" className={styles.filtroInput} value={graficaFiltro.hasta}
+                        min={graficaFiltro.desde} max={hoyISO()}
+                        onChange={e=>setGraficaFiltro(prev=>({...prev,preset:'custom',hasta:e.target.value}))} />
+                    </div>
+                    <div className={styles.rangoFechaItem}>
+                      <span className={styles.rangoFechaLabel}>Proyecto</span>
+                      <select className={styles.filtroSelect} value={filtroProyecto} onChange={e=>setFiltroProyecto(e.target.value)}>
+                        <option value="">Todos</option>
+                        {proyectosDisp.map(p=><option key={p} value={p}>{p}</option>)}
+                      </select>
+                    </div>
+                    <div className={styles.rangoFechaItem}>
+                      <span className={styles.rangoFechaLabel}>Vehículo</span>
+                      <MultiSelectVehiculos
+                        opciones={vehiculosDisp}
+                        seleccionados={filtroVehiculos}
+                        onChange={setFiltroVehiculos}
+                      />
+                    </div>
+                  </div>
+                </div>
+
                 <div className={styles.subTabs}>
                   {[['km','📏 Km Diario'],['combustible','⛽ Combustible'],['conductor','👤 Por Conductor']].map(([id,label]) => (
                     <button key={id} className={`${styles.subTab} ${tabGrafica===id?styles.subTabActive:''}`} onClick={()=>setTabGrafica(id)}>{label}</button>
@@ -903,83 +1188,146 @@ const AdminDashboard = ({ usuario, onLogout }) => {
 
                 {tabGrafica === 'km' && (
                   <>
-                    <div className={styles.graficaHeader}>
-                      <p className={styles.seccionTitulo}>Km recorridos por día</p>
-                      <div className={styles.filtroBtns}>
-                        {[['semana','7 días'],['mes','30 días']].map(([v,l])=>(
-                          <button key={v} className={`${styles.filtroBtn} ${periodoGrafica===v?styles.filtroBtnActive:''}`} onClick={()=>setPeriodoGrafica(v)}>{l}</button>
-                        ))}
-                      </div>
-                    </div>
                     <div className={styles.graficaCard}>
-                      {datosGraficas.length===0 ? <p className={styles.vacio}>Sin datos.</p> : (
-                        <ResponsiveContainer width="100%" height={220}>
-                          <BarChart data={datosGraficas} margin={{top:5,right:10,left:0,bottom:5}}>
+                      <p className={styles.seccionTitulo}>Km recorridos por día</p>
+                      {datosKm.length===0 ? <p className={styles.vacio}>Sin datos para el período seleccionado.</p> : (
+                        <ResponsiveContainer width="100%" height={260}>
+                          <BarChart data={datosKm} margin={{top:22,right:10,left:10,bottom:10}}>
                             <CartesianGrid strokeDasharray="3 3" stroke="#f0f3f8" />
-                            <XAxis dataKey="fecha" tick={{fontSize:10}} />
-                            <YAxis tick={{fontSize:10}} />
-                            <Tooltip />
-                            <Bar dataKey="km" name="Km" fill="#1a3a6b" radius={[4,4,0,0]} />
+                            <XAxis dataKey="fecha" tick={<CustomKmTick />} height={45} />
+                            <YAxis tick={{fontSize:10}} unit=" km"
+                              label={{value:'Km',angle:-90,position:'insideLeft',offset:10,style:{fontSize:10,fill:'#888'}}} />
+                            <Tooltip labelFormatter={fmtTooltipFecha} formatter={v=>[`${v.toLocaleString()} km`,'Recorrido']} />
+                            <Bar dataKey="km" name="Km" fill="#1a3a6b" radius={[4,4,0,0]}>
+                              <LabelList dataKey="km" position="top" style={{fontSize:9,fill:'#374151'}}
+                                formatter={v=>v>0?v.toLocaleString():''} />
+                            </Bar>
                           </BarChart>
                         </ResponsiveContainer>
                       )}
                     </div>
+
+                    {datosKm.length > 1 && (
+                      <div className={styles.graficaCard}>
+                        <p className={styles.graficaTitulo}>Promedio de km por día de semana</p>
+                        <ResponsiveContainer width="100%" height={210}>
+                          <BarChart data={promedioSemana} margin={{top:22,right:10,left:10,bottom:5}}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#f0f3f8" />
+                            <XAxis dataKey="dia" tick={{fontSize:13,fontWeight:700}} />
+                            <YAxis tick={{fontSize:10}} unit=" km"
+                              label={{value:'Prom. km',angle:-90,position:'insideLeft',offset:14,style:{fontSize:9,fill:'#888'}}} />
+                            <Tooltip
+                              formatter={(v,_,p)=>[`${v.toLocaleString()} km (${p.payload.dias} día${p.payload.dias!==1?'s':''})`,p.payload.nombre]}
+                              labelFormatter={()=>''} />
+                            <Bar dataKey="promedio" name="Promedio km" fill="#3b82f6" radius={[4,4,0,0]}>
+                              <LabelList dataKey="promedio" position="top" style={{fontSize:9,fill:'#374151'}}
+                                formatter={v=>v>0?v.toLocaleString():''} />
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    )}
                   </>
                 )}
 
                 {tabGrafica === 'combustible' && (
-                  <>
-                    <div className={styles.graficaHeader}>
-                      <p className={styles.seccionTitulo}>Gasto en combustible (S/)</p>
-                      <div className={styles.filtroBtns}>
-                        {[['semana','7 días'],['mes','30 días']].map(([v,l])=>(
-                          <button key={v} className={`${styles.filtroBtn} ${periodoGrafica===v?styles.filtroBtnActive:''}`} onClick={()=>setPeriodoGrafica(v)}>{l}</button>
-                        ))}
-                      </div>
-                    </div>
-                    <div className={styles.graficaCard}>
-                      {!datosGraficas.some(d=>d.costo>0) ? <p className={styles.vacio}>Sin registros de combustible.</p> : (
-                        <ResponsiveContainer width="100%" height={220}>
-                          <LineChart data={datosGraficas} margin={{top:5,right:10,left:0,bottom:5}}>
+                  datosGraficas.length === 0
+                    ? <p className={styles.vacio}>Sin registros de combustible para el período seleccionado.</p>
+                    : <>
+                      {/* Galones */}
+                      <div className={styles.graficaCard}>
+                        <p className={styles.seccionTitulo}>Galones cargados por día</p>
+                        <ResponsiveContainer width="100%" height={240}>
+                          <BarChart data={datosGraficas} margin={{top:22,right:10,left:10,bottom:10}}>
                             <CartesianGrid strokeDasharray="3 3" stroke="#f0f3f8" />
-                            <XAxis dataKey="fecha" tick={{fontSize:10}} />
-                            <YAxis tick={{fontSize:10}} />
-                            <Tooltip formatter={v=>`S/ ${v}`} />
-                            <Line type="monotone" dataKey="costo" name="Costo S/" stroke="#f97316" strokeWidth={2} dot={{r:3}} />
-                          </LineChart>
+                            <XAxis dataKey="fecha" tick={<CustomKmTick />} height={45} />
+                            <YAxis tick={{fontSize:10}} unit=" gal"
+                              label={{value:'Gal',angle:-90,position:'insideLeft',offset:10,style:{fontSize:10,fill:'#888'}}} />
+                            <Tooltip content={<TooltipGalones />} />
+                            <Bar dataKey="galones" name="Galones" fill="#22c55e" radius={[4,4,0,0]}>
+                              <LabelList dataKey="galones" position="top" style={{fontSize:9,fill:'#374151'}}
+                                formatter={v=>v>0?`${v} gal`:''} />
+                            </Bar>
+                          </BarChart>
                         </ResponsiveContainer>
-                      )}
-                    </div>
-                  </>
+                      </div>
+
+                      {/* Gasto km específico */}
+                      <div className={styles.graficaCard}>
+                        <p className={styles.seccionTitulo}>Gasto de km específico (gal/km)</p>
+                        <p style={{fontSize:11,color:'#94a3b8',margin:'0 0 12px'}}>
+                          Gal cargados ÷ (Km actual − Km anterior) · por vehículo
+                        </p>
+                        {datosGastoKm.datos.length === 0
+                          ? <p className={styles.vacio}>Sin suficientes recargas consecutivas. Amplía el rango de fechas.</p>
+                          : (
+                            <ResponsiveContainer width="100%" height={260}>
+                              <LineChart data={datosGastoKm.datos} margin={{top:10,right:20,left:16,bottom:10}}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#f0f3f8" />
+                                <XAxis dataKey="fecha" tick={<CustomKmTick />} height={45} />
+                                <YAxis tick={{fontSize:10}} tickFormatter={v=>v.toFixed(4)}
+                                  label={{value:'gal/km',angle:-90,position:'insideLeft',offset:18,style:{fontSize:9,fill:'#888'}}} />
+                                <Tooltip labelFormatter={fmtTooltipFecha}
+                                  formatter={(v,name)=>[`${Number(v).toFixed(5)} gal/km`, name]} />
+                                <Legend wrapperStyle={{fontSize:11,paddingTop:8}} />
+                                {datosGastoKm.vehiculos.map((v,i) => (
+                                  <Line key={v} type="monotone" dataKey={v} name={v}
+                                    stroke={COLORES[i%COLORES.length]} strokeWidth={2}
+                                    dot={{r:4}} activeDot={{r:6}} connectNulls={true} />
+                                ))}
+                                {datosGastoKm.vehiculos.map((v,i) => (
+                                  <Line key={`${v}_trend`} type="linear" dataKey={`${v}_trend`}
+                                    name={`${v} tendencia`}
+                                    stroke={COLORES[i%COLORES.length]} strokeWidth={1.5}
+                                    strokeDasharray="6 3" dot={false} activeDot={false}
+                                    legendType="none" connectNulls={true} />
+                                ))}
+                              </LineChart>
+                            </ResponsiveContainer>
+                          )
+                        }
+                      </div>
+
+                      {/* Precio por km */}
+                      <div className={styles.graficaCard}>
+                        <p className={styles.seccionTitulo}>Precio por km (S/·km)</p>
+                        <p style={{fontSize:11,color:'#94a3b8',margin:'0 0 12px'}}>
+                          Costo cargado ÷ (Km actual − Km anterior) · por vehículo
+                        </p>
+                        {datosPrecioKm.datos.length === 0
+                          ? <p className={styles.vacio}>Sin suficientes recargas con costo registrado. Amplía el rango de fechas.</p>
+                          : (
+                            <ResponsiveContainer width="100%" height={260}>
+                              <LineChart data={datosPrecioKm.datos} margin={{top:10,right:20,left:20,bottom:10}}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#f0f3f8" />
+                                <XAxis dataKey="fecha" tick={<CustomKmTick />} height={45} />
+                                <YAxis tick={{fontSize:10}} tickFormatter={v=>`S/${v.toFixed(2)}`}
+                                  label={{value:'S/·km',angle:-90,position:'insideLeft',offset:22,style:{fontSize:9,fill:'#888'}}} />
+                                <Tooltip labelFormatter={fmtTooltipFecha}
+                                  formatter={(v,name)=>[`S/ ${Number(v).toFixed(4)} / km`, name]} />
+                                <Legend wrapperStyle={{fontSize:11,paddingTop:8}} />
+                                {datosPrecioKm.vehiculos.map((v,i) => (
+                                  <Line key={v} type="monotone" dataKey={v} name={v}
+                                    stroke={COLORES[i%COLORES.length]} strokeWidth={2}
+                                    dot={{r:4}} activeDot={{r:6}} connectNulls={true} />
+                                ))}
+                                {datosPrecioKm.vehiculos.map((v,i) => (
+                                  <Line key={`${v}_trend`} type="linear" dataKey={`${v}_trend`}
+                                    stroke={COLORES[i%COLORES.length]} strokeWidth={1.5}
+                                    strokeDasharray="6 3" dot={false} activeDot={false}
+                                    legendType="none" connectNulls={true} />
+                                ))}
+                              </LineChart>
+                            </ResponsiveContainer>
+                          )
+                        }
+                      </div>
+                    </>
                 )}
 
                 {tabGrafica === 'conductor' && (
                   <>
                     <div className={styles.graficaCard}>
-                      <div className={styles.filtroConductorRow}>
-                        {[['hoy','Hoy'],['ayer','Ayer'],['semana','Esta semana'],['mes','Este mes']].map(([p,l])=>(
-                          <button key={p} className={`${styles.filtroBtn} ${filtroCond.preset===p?styles.filtroBtnActive:''}`} onClick={()=>setPreset(p)}>{l}</button>
-                        ))}
-                      </div>
-                      <div className={styles.rangoFechaRow}>
-                        <div className={styles.rangoFechaItem}>
-                          <span className={styles.rangoFechaLabel}>Desde</span>
-                          <input type="date" className={styles.filtroInput} value={filtroCond.desde} max={filtroCond.hasta}
-                            onChange={e=>setFiltroCond(prev=>({...prev,preset:'custom',desde:e.target.value}))} />
-                        </div>
-                        <div className={styles.rangoFechaItem}>
-                          <span className={styles.rangoFechaLabel}>Hasta</span>
-                          <input type="date" className={styles.filtroInput} value={filtroCond.hasta} min={filtroCond.desde} max={hoyISO()}
-                            onChange={e=>setFiltroCond(prev=>({...prev,preset:'custom',hasta:e.target.value}))} />
-                        </div>
-                        <div className={styles.rangoFechaItem}>
-                          <span className={styles.rangoFechaLabel}>Proyecto</span>
-                          <select className={styles.filtroSelect} value={filtroProyecto} onChange={e=>setFiltroProyecto(e.target.value)}>
-                            <option value="">Todos</option>
-                            {datosConductor.proyectos.map(p=><option key={p} value={p}>{p}</option>)}
-                          </select>
-                        </div>
-                      </div>
                       {datosConductor.todosConductores.length > 0 && (
                         <div className={styles.conductorChips}>
                           {datosConductor.todosConductores.map((c,i) => {
@@ -999,25 +1347,67 @@ const AdminDashboard = ({ usuario, onLogout }) => {
                     </div>
 
                     <div className={styles.graficaCard}>
-                      <p className={styles.graficaTitulo}>Km por conductor en el tiempo</p>
-                      {datosConductor.kmPorFecha.length===0||datosConductor.conductoresVis.length===0
+                      <p className={styles.graficaTitulo}>Km acumulados por conductor</p>
+                      {datosConductor.lista.length === 0
                         ? <p className={styles.vacio}>Sin datos para el período seleccionado.</p>
                         : (
-                        <ResponsiveContainer width="100%" height={260}>
-                          <LineChart data={datosConductor.kmPorFecha} margin={{top:10,right:20,left:0,bottom:5}}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#f0f3f8" />
-                            <XAxis dataKey="fecha" tick={{fontSize:10}} />
-                            <YAxis tick={{fontSize:10}} unit=" km" />
-                            <Tooltip formatter={(v,name)=>[v!=null?`${v} km`:'—',name]} />
-                            <Legend wrapperStyle={{fontSize:11,paddingTop:8}} />
-                            {datosConductor.conductoresVis.map((c,i)=>(
-                              <Line key={c} type="monotone" dataKey={c} name={c.split(' ')[0]}
-                                stroke={COLORES[i%COLORES.length]} strokeWidth={2} dot={{r:3}} connectNulls={false} />
-                            ))}
-                          </LineChart>
+                        <ResponsiveContainer width="100%" height={Math.max(180, datosConductor.lista.length * 52)}>
+                          <BarChart
+                            layout="vertical"
+                            data={datosConductor.lista}
+                            margin={{top:8,right:60,left:10,bottom:8}}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" stroke="#f0f3f8" horizontal={false} />
+                            <XAxis type="number" tick={{fontSize:10}} unit=" km"
+                              tickFormatter={v=>v.toLocaleString()} />
+                            <YAxis type="category" dataKey="nombreCorto"
+                              tick={{fontSize:11, fontWeight:600, fill:'#374151'}}
+                              width={90} />
+                            <Tooltip
+                              formatter={(v, _, p) => [
+                                `${v.toLocaleString()} km${datosConductor.esPeriodo ? ` · ${p.payload.dias} días · prom. ${p.payload.promedio.toLocaleString()} km/día` : ''}`,
+                                'Km recorridos',
+                              ]}
+                              labelFormatter={()=>''}
+                            />
+                            <Bar dataKey="km" name="Km recorridos" radius={[0,4,4,0]} maxBarSize={36}>
+                              {datosConductor.lista.map((c, i) => {
+                                const idx = datosConductor.todosConductores.indexOf(c.nombre);
+                                return <Cell key={c.nombre} fill={COLORES[idx % COLORES.length]} />;
+                              })}
+                              <LabelList dataKey="km" position="right"
+                                style={{fontSize:10, fill:'#374151', fontWeight:600}}
+                                formatter={v => v > 0 ? v.toLocaleString() : ''} />
+                            </Bar>
+                          </BarChart>
                         </ResponsiveContainer>
                       )}
                     </div>
+
+                    {datosConductor.kmPorFecha.length > 0 && datosConductor.conductoresVis.length > 0 && (
+                      <div className={styles.graficaCard}>
+                        <p className={styles.graficaTitulo}>Recorrido por conductor por día</p>
+                        <ResponsiveContainer width="100%" height={260}>
+                          <LineChart data={datosConductor.kmPorFecha} margin={{top:10,right:20,left:10,bottom:10}}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#f0f3f8" />
+                            <XAxis dataKey="fecha" tick={<CustomKmTick />} height={45}
+                              interval={Math.max(0, Math.ceil(datosConductor.kmPorFecha.length / 14) - 1)} />
+                            <YAxis tick={{fontSize:10}} unit=" km"
+                              label={{value:'Km',angle:-90,position:'insideLeft',offset:10,style:{fontSize:10,fill:'#888'}}} />
+                            <Tooltip labelFormatter={fmtTooltipFecha}
+                              formatter={(v,name)=>[v!=null?`${v.toLocaleString()} km`:'—', name]} />
+                            <Legend wrapperStyle={{fontSize:11,paddingTop:8}}
+                              formatter={name=>name.split(' ')[0]} />
+                            {datosConductor.conductoresVis.map((c,i)=>(
+                              <Line key={c} type="monotone" dataKey={c} name={c}
+                                stroke={COLORES[i%COLORES.length]} strokeWidth={2}
+                                dot={{r:4,fill:COLORES[i%COLORES.length],strokeWidth:0}}
+                                activeDot={{r:6}} connectNulls={true} />
+                            ))}
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </div>
+                    )}
 
                     {datosConductor.lista.length > 0 && (
                       <div className={styles.graficaCard}>
