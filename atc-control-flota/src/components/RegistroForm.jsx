@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+
 import styles from './RegistroForm.module.css';
 import { buscarRegistroHoy, guardarRegistro, subirRecibo, subirFoto, reportarError } from '../api/graphApi';
 
@@ -10,6 +11,43 @@ const hoyText = () => new Date().toLocaleDateString('es-PE', {
   weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
 });
 const buildTitle = (placa, conductorId) => `${hoyISO()}_${placa}_${conductorId}`;
+
+const FotoInput = ({ preview, onFile, alt = 'foto' }) => {
+  const camRef = useRef();
+  const galRef = useRef();
+  const handle = (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    onFile(f);
+    e.target.value = '';
+  };
+  return (
+    <>
+      <input ref={camRef} type="file" accept="image/*" capture="environment"
+        style={{ display: 'none' }} onChange={handle} />
+      <input ref={galRef} type="file" accept="image/*"
+        style={{ display: 'none' }} onChange={handle} />
+      {preview ? (
+        <div className={styles.previewWrapper}>
+          <img src={preview} alt={alt} className={styles.previewImg} />
+          <div className={styles.fotoBtns}>
+            <button type="button" className={styles.fotoBtn}
+              onClick={() => camRef.current.click()}>📷 Cámara</button>
+            <button type="button" className={styles.fotoBtn}
+              onClick={() => galRef.current.click()}>🖼 Galería</button>
+          </div>
+        </div>
+      ) : (
+        <div className={styles.fotoBtns}>
+          <button type="button" className={styles.fotoBtn}
+            onClick={() => camRef.current.click()}>📷 Tomar foto</button>
+          <button type="button" className={styles.fotoBtn}
+            onClick={() => galRef.current.click()}>🖼 Elegir de galería</button>
+        </div>
+      )}
+    </>
+  );
+};
 
 // Muestra un resumen de lo ya registrado hoy
 const ResumenDia = ({ accion, registro, onVolver }) => {
@@ -76,9 +114,6 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
   const [prevInicio,    setPrevInicio]    = useState(null);
   const [fotoCierre,    setFotoCierre]    = useState(null);
   const [prevCierre,    setPrevCierre]    = useState(null);
-  const fileRef       = useRef();
-  const fileInicioRef = useRef();
-  const fileCierreRef = useRef();
 
   const placa    = vehiculoInicial?.Placa || vehiculoInicial?.Title || '';
   const proyecto = [vehiculoInicial?.Proyecto, vehiculoInicial?.Subproyecto]
@@ -116,16 +151,9 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
       .finally(() => setBuscando(false));
   }, []);
 
-  const handleImagen = (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    setImagen(file);
-    setPreview(URL.createObjectURL(file));
-  };
-
   const toBase64 = (file) => new Promise((res, rej) => {
-    const MAX_PX = 1920;
-    const QUALITY = 0.82;
+    const MAX_PX = 1280;
+    const QUALITY = 0.75;
     const img = new Image();
     const objectUrl = URL.createObjectURL(file);
     img.onload = () => {
@@ -305,26 +333,11 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
                     </div>
                     <div className={styles.field}>
                       <label className={styles.label}>Foto del tablero (km inicial)</label>
-                      <input ref={fileInicioRef} type="file" accept="image/*"
-                        style={{ display: 'none' }}
-                        onChange={e => {
-                          const f = e.target.files[0];
-                          if (!f) return;
-                          setFotoInicio(f);
-                          setPrevInicio(URL.createObjectURL(f));
-                        }} />
-                      {prevInicio ? (
-                        <div className={styles.previewWrapper}>
-                          <img src={prevInicio} alt="Km inicial" className={styles.previewImg} />
-                          <button type="button" className={styles.cambiarFotoBtn}
-                            onClick={() => fileInicioRef.current.click()}>Cambiar foto</button>
-                        </div>
-                      ) : (
-                        <button type="button" className={styles.fotoBtn}
-                          onClick={() => fileInicioRef.current.click()}>
-                          📷 Cámara o galería
-                        </button>
-                      )}
+                      <FotoInput
+                        preview={prevInicio}
+                        alt="Km inicial"
+                        onFile={(f) => { setFotoInicio(f); setPrevInicio(URL.createObjectURL(f)); }}
+                      />
                     </div>
                   </>
                 )}
@@ -354,26 +367,11 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
                     </div>
                     <div className={styles.field}>
                       <label className={styles.label}>Foto del tablero (km final)</label>
-                      <input ref={fileCierreRef} type="file" accept="image/*"
-                        style={{ display: 'none' }}
-                        onChange={e => {
-                          const f = e.target.files[0];
-                          if (!f) return;
-                          setFotoCierre(f);
-                          setPrevCierre(URL.createObjectURL(f));
-                        }} />
-                      {prevCierre ? (
-                        <div className={styles.previewWrapper}>
-                          <img src={prevCierre} alt="Km final" className={styles.previewImg} />
-                          <button type="button" className={styles.cambiarFotoBtn}
-                            onClick={() => fileCierreRef.current.click()}>Cambiar foto</button>
-                        </div>
-                      ) : (
-                        <button type="button" className={styles.fotoBtn}
-                          onClick={() => fileCierreRef.current.click()}>
-                          📷 Cámara o galería
-                        </button>
-                      )}
+                      <FotoInput
+                        preview={prevCierre}
+                        alt="Km final"
+                        onFile={(f) => { setFotoCierre(f); setPrevCierre(URL.createObjectURL(f)); }}
+                      />
                     </div>
                   </>
                 )}
@@ -402,20 +400,11 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
                     {/* Recibo */}
                     <div className={styles.field}>
                       <label className={styles.label}>Foto del recibo</label>
-                      <input ref={fileRef} type="file" accept="image/*"
-                        style={{ display: 'none' }} onChange={handleImagen} />
-                      {preview ? (
-                        <div className={styles.previewWrapper}>
-                          <img src={preview} alt="Recibo" className={styles.previewImg} />
-                          <button type="button" className={styles.cambiarFotoBtn}
-                            onClick={() => fileRef.current.click()}>Cambiar foto</button>
-                        </div>
-                      ) : (
-                        <button type="button" className={styles.fotoBtn}
-                          onClick={() => fileRef.current.click()}>
-                          📷 Cámara o galería
-                        </button>
-                      )}
+                      <FotoInput
+                        preview={preview}
+                        alt="Recibo"
+                        onFile={(f) => { setImagen(f); setPreview(URL.createObjectURL(f)); }}
+                      />
                     </div>
                   </>
                 )}

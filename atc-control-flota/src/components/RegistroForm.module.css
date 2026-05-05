@@ -210,10 +210,15 @@
   cursor: not-allowed;
 }
 
-/* Foto button */
+/* Foto buttons */
+.fotoBtns {
+  display: flex;
+  gap: 10px;
+}
+
 .fotoBtn {
-  width: 100%;
-  padding: 14px;
+  flex: 1;
+  padding: 14px 8px;
   border: 2px dashed #c5d3ee;
   border-radius: 9px;
   background: #f4f7fb;
