@@ -53,7 +53,7 @@ foreach ($data['value'] ?? [] as $item) {
         'Title'           => $title,
         'Monto'           => $f['Monto']           ?? null,
         'Placa'           => $f['Placa']           ?? '',
-        'Conductor'       => $f['Conductor']       ?? '',
+        'Conductor'       => trim(strip_tags($f['Conductor'] ?? '')),
         'Supervisor'      => $f['Supervisor']      ?? '',
         'Proyecto'        => $f['Proyecto']        ?? '',
         'Estado'          => $f['Estado']          ?? '',

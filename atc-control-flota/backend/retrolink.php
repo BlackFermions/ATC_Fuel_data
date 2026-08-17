@@ -31,7 +31,7 @@ $claveCondPlaca = fn($cond, $placa) => $cond . '|' . strtoupper(trim($placa));
 $solsPorConductorPlaca = [];
 foreach ($solsData['value'] ?? [] as $item) {
     $f     = $item['fields'];
-    $cond   = trim($f['Conductor'] ?? '');
+    $cond   = trim(strip_tags($f['Conductor'] ?? ''));
     $placa  = trim($f['Placa'] ?? '');
     $estado = $f['Estado'] ?? '';
     $monto  = floatval($f['Monto'] ?? 0);

@@ -28,7 +28,7 @@ do {
 
     foreach ($data['value'] ?? [] as $item) {
         $f         = $item['fields'];
-        $conductor = trim($f['Conductor'] ?? '');
+        $conductor = trim(strip_tags($f['Conductor'] ?? ''));
         if (!$conductor) continue;
 
         // Obtener placa desde Vehiculo_ID o desde Title (YYYY-MM-DD_PLACA_DNI)

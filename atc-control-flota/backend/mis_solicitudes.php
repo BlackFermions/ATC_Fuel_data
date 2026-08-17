@@ -47,14 +47,14 @@ foreach ($kmData['value'] ?? [] as $item) {
 $items = [];
 foreach ($data['value'] ?? [] as $item) {
     $f = $item['fields'];
-    if (trim($f['Conductor'] ?? '') !== $conductor) continue;
+    if (trim(strip_tags($f['Conductor'] ?? '')) !== $conductor) continue;
     $title = $f['Title'] ?? '';
     $items[] = [
         'id'               => $item['id'],
         'Title'            => $title,
         'Monto'            => floatval($f['Monto']      ?? 0),
         'Placa'            => $f['Placa']               ?? '',
-        'Conductor'        => $f['Conductor']           ?? '',
+        'Conductor'        => trim(strip_tags($f['Conductor'] ?? '')),
         'Estado'           => $f['Estado']              ?? '',
         'Supervisor'       => $f['Supervisor']          ?? '',
         'Fecha_Solicitud'  => $f['FechaSolicitud']      ?? '',

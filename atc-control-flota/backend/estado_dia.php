@@ -43,7 +43,7 @@ foreach ($data['value'] ?? [] as $item) {
     $f = $item['fields'];
 
     // Solo contar registros del conductor logueado
-    if (trim($f['Conductor'] ?? '') !== $conductor) continue;
+    if (trim(strip_tags($f['Conductor'] ?? '')) !== $conductor) continue;
 
     if (isset($f['Km_inicio'])) $tieneInicio      = true;
     if (isset($f['Km_final']))  $tieneCierre      = true;

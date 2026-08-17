@@ -191,7 +191,7 @@ function buscarSolicitudConSaldo(string $conductor, string $placa): array {
     $candidatas = [];
     foreach ($solsData['value'] ?? [] as $item) {
         $f = $item['fields'];
-        if (trim($f['Conductor'] ?? '') !== $conductor)               continue;
+        if (trim(strip_tags($f['Conductor'] ?? '')) !== $conductor)     continue;
         if (strtoupper(trim($f['Placa'] ?? '')) !== $placaUp)         continue;
         if (($f['Estado'] ?? '') !== 'Depositado')                    continue;
         $monto = floatval($f['Monto'] ?? 0);
