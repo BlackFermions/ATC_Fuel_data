@@ -58,38 +58,226 @@
 }
 
 /* ── Mensajes del supervisor ── */
-.mensajesBox {
-  background: #fffbeb;
-  border: 1.5px solid #fde68a;
-  border-radius: 14px;
-  padding: 14px 16px;
-  margin-bottom: 16px;
+/* ── Globo flotante de mensajes ───────────────────────────────────── */
+.flotanteWrap {
+  position: fixed;
+  bottom: 28px;
+  right: 24px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
 }
-.mensajesTitulo {
-  font-size: 0.85rem;
+
+.flotanteBtn {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #1a3a6b, #0a1e45);
+  color: white;
+  border: none;
+  font-size: 1.3rem;
+  cursor: pointer;
+  box-shadow: 0 4px 18px rgba(10,30,69,0.4);
+  position: relative;
+  transition: transform 0.18s, box-shadow 0.18s;
+  flex-shrink: 0;
+}
+.flotanteBtn:hover {
+  transform: scale(1.1);
+  box-shadow: 0 6px 22px rgba(10,30,69,0.5);
+}
+
+.flotanteBadge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.62rem;
   font-weight: 700;
-  color: #92400e;
-  margin: 0 0 10px;
+  border-radius: 50%;
+  min-width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fff;
+  padding: 0 3px;
+}
+
+.flotantePanel {
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+  width: 300px;
+  max-height: 420px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.flotantePanelHeader {
+  background: linear-gradient(135deg, #1a3a6b, #0a1e45);
+  color: #fff;
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.flotantePanelCerrar {
+  background: none;
+  border: none;
+  color: #fff;
+  cursor: pointer;
+  font-size: 0.8rem;
+  opacity: 0.7;
+  padding: 2px 5px;
+  border-radius: 4px;
+  transition: opacity 0.15s;
+}
+.flotantePanelCerrar:hover { opacity: 1; }
+
+.flotantePanelBody {
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Tarjetas de mensaje */
+.mensajesVacio {
+  font-size: 0.8rem;
+  color: #94a3b8;
+  margin: 4px 0;
+  text-align: center;
 }
 .mensajeCard {
-  background: #fff;
-  border-radius: 10px;
-  padding: 10px 12px;
-  margin-bottom: 8px;
-  border-left: 3px solid #f59e0b;
+  background: #f8f9fc;
+  border-radius: 9px;
+  padding: 9px 11px;
+  border-left: 3px solid #fde68a;
 }
-.mensajeCard:last-child { margin-bottom: 0; }
+.mensajeCardNuevo {
+  border-left-color: #f59e0b;
+  background: #fffef5;
+}
+.mensajeCardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.mensajeNuevoBadge {
+  display: inline-block;
+  background: #f59e0b;
+  color: #fff;
+  font-size: 0.6rem;
+  font-weight: 700;
+  border-radius: 10px;
+  padding: 1px 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.mensajeCerrar {
+  background: none;
+  border: none;
+  color: #b45309;
+  font-size: 0.7rem;
+  cursor: pointer;
+  padding: 2px 5px;
+  border-radius: 4px;
+  opacity: 0.55;
+  transition: opacity 0.15s, background 0.15s;
+}
+.mensajeCerrar:hover { opacity: 1; background: #fde68a; }
 .mensajeMeta {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   color: #94a3b8;
-  margin: 0 0 4px;
+  margin: 0 0 3px;
   font-weight: 600;
 }
 .mensajeTexto {
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   color: #374151;
   margin: 0;
   line-height: 1.4;
+}
+.btnVerAnteriores {
+  background: none;
+  border: none;
+  color: #64748b;
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 0;
+  opacity: 0.75;
+  text-align: left;
+  transition: opacity 0.15s;
+}
+.btnVerAnteriores:hover { opacity: 1; }
+
+/* Encabezado de sección dentro del panel flotante */
+.flotanteSeccion {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin: 6px 0 2px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+/* Bloque de presupuesto dentro del mensajeCard */
+.presupuestoBar {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 5px;
+}
+
+.presupuestoFila {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.77rem;
+  color: #64748b;
+}
+
+.presupuestoSaldo {
+  color: #15803d;
+  font-weight: 600;
+}
+
+.presupuestoAgotado {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+.presupuestoProg {
+  height: 5px;
+  background: #e2e8f0;
+  border-radius: 3px;
+  overflow: hidden;
+  margin-top: 5px;
+}
+
+.presupuestoProgBar {
+  height: 100%;
+  background: linear-gradient(to right, #22c55e, #16a34a);
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+@media (max-width: 480px) {
+  .flotanteWrap { bottom: 20px; right: 16px; }
+  .flotantePanel { width: calc(100vw - 32px); }
 }
 
 .fecha {
@@ -360,6 +548,83 @@
   line-height: 1;
   flex-shrink: 0;
 }
+
+/* ── Alerta Km Inicial pendiente ── */
+.kmAlert {
+  background: #fef3c7;
+  border: 1.5px solid #f59e0b;
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: slideDown 0.2s ease;
+}
+
+@keyframes slideDown {
+  from { opacity: 0; transform: translateY(-8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.kmAlertBody {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.kmAlertIcon {
+  font-size: 1.3rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.kmAlertTitulo {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #92400e;
+  margin: 0 0 3px;
+}
+
+.kmAlertDesc {
+  font-size: 0.78rem;
+  color: #78350f;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.kmAlertBtns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kmAlertBtnPrimary {
+  flex: 1;
+  background: #d97706;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 9px 14px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.kmAlertBtnPrimary:hover { background: #b45309; }
+
+.kmAlertBtnClose {
+  background: none;
+  border: 1.5px solid #fbbf24;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 0.82rem;
+  color: #92400e;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.kmAlertBtnClose:hover { background: #fde68a; }
 
 @media (max-width: 360px) {
   .grid {

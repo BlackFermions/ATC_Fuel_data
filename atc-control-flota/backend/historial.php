@@ -10,61 +10,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') exit(0);
 
 $input      = json_decode(file_get_contents('php://input'), true);
 $conductor  = trim($input['conductor']  ?? '');
-$placa      = trim($input['placa']      ?? ''); // opcional
-$supervisor = !empty($input['supervisor']); // modo supervisor: trae todos
+$placa      = trim($input['placa']      ?? '');
+$supervisor = !empty($input['supervisor']);
+$desde      = trim($input['desde']      ?? ''); // YYYY-MM-DD — filtra solo ese día
 
 if (!$supervisor && !$conductor) {
     echo json_encode(['success' => false, 'error' => 'Falta el conductor']);
     exit;
 }
 
-// Obtener token
-$ch = curl_init("https://login.microsoftonline.com/" . TENANT_ID . "/oauth2/v2.0/token");
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_POST           => true,
-    CURLOPT_POSTFIELDS     => http_build_query([
-        'grant_type'    => 'client_credentials',
-        'client_id'     => CLIENT_ID,
-        'client_secret' => CLIENT_SECRET,
-        'scope'         => 'https://graph.microsoft.com/.default',
-    ]),
-]);
-$tokenData = json_decode(curl_exec($ch), true);
-curl_close($ch);
-
-if (!isset($tokenData['access_token'])) {
-    echo json_encode(['success' => false, 'error' => 'Error al autenticar']);
-    exit;
+// Si se pasa una fecha, filtrar por startswith(Title, 'YYYY-MM-DD') — muy rápido porque Title es PK
+$filtroFecha = '';
+if ($desde && preg_match('/^\d{4}-\d{2}-\d{2}$/', $desde)) {
+    $desdeEsc    = str_replace("'", "''", $desde);
+    $filtroFecha = "&\$filter=startswith(fields%2FTitle%2C'" . rawurlencode($desdeEsc) . "')";
 }
 
-$token = $tokenData['access_token'];
-
-// Traer últimos 200 registros y filtrar por conductor en PHP
+// id desc → siempre devuelve los registros más recientes primero
 $url = "https://graph.microsoft.com/v1.0/sites/" . SITE_ID
      . "/lists/" . LIST_KILOMETRAJE
-     . "/items?expand=fields&\$top=200&\$orderby=createdDateTime%20desc";
+     . "/items?expand=fields&\$top=500&\$orderby=id%20desc" . $filtroFecha;
 
-$ch = curl_init($url);
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER     => ["Authorization: Bearer $token"],
-]);
-$data = json_decode(curl_exec($ch), true);
-curl_close($ch);
+['data' => $data, 'status' => $status] = graphRequest('GET', $url);
+
+if ($status !== 200) {
+    echo json_encode(['success' => false, 'error' => 'Error al obtener registros']);
+    exit;
+}
 
 $registros = [];
 foreach ($data['value'] ?? [] as $item) {
     $f = $item['fields'];
-    // Filtro por conductor (salvo modo supervisor)
-    if (!$supervisor && trim($f['Conductor'] ?? '') !== $conductor) continue;
-    // Filtro opcional por placa
-    if ($placa && trim($f['Vehiculo_ID'] ?? '') !== $placa) continue;
+    if (!$supervisor && trim(strip_tags($f['Conductor'] ?? '')) !== $conductor) continue;
+    if ($placa      && trim($f['Vehiculo_ID'] ?? '') !== $placa)     continue;
     $registros[] = array_merge(
         ['id' => $item['id'], 'createdDateTime' => $item['createdDateTime']],
         $f
     );
-    if (count($registros) >= 200) break;
+    if (count($registros) >= 500) break;
 }
 
 echo json_encode(['success' => true, 'registros' => $registros]);

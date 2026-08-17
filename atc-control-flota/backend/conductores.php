@@ -8,34 +8,15 @@ header('Access-Control-Allow-Headers: Content-Type');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') exit(0);
 
-$ch = curl_init("https://login.microsoftonline.com/" . TENANT_ID . "/oauth2/v2.0/token");
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_POST           => true,
-    CURLOPT_POSTFIELDS     => http_build_query([
-        'grant_type'    => 'client_credentials',
-        'client_id'     => CLIENT_ID,
-        'client_secret' => CLIENT_SECRET,
-        'scope'         => 'https://graph.microsoft.com/.default',
-    ]),
-]);
-$tokenData = json_decode(curl_exec($ch), true);
-curl_close($ch);
+$url = "https://graph.microsoft.com/v1.0/sites/" . SITE_ID
+     . "/lists/" . LIST_CONDUCTORES . "/items?expand=fields&\$top=500";
 
-if (!isset($tokenData['access_token'])) {
-    echo json_encode(['success' => false, 'error' => 'Error al autenticar']);
+['data' => $data, 'status' => $status] = graphRequest('GET', $url);
+
+if ($status !== 200) {
+    echo json_encode(['success' => false, 'error' => 'Error al obtener conductores']);
     exit;
 }
-
-$token = $tokenData['access_token'];
-
-$ch = curl_init("https://graph.microsoft.com/v1.0/sites/" . SITE_ID . "/lists/" . LIST_CONDUCTORES . "/items?expand=fields&\$top=200");
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER     => ["Authorization: Bearer $token"],
-]);
-$data = json_decode(curl_exec($ch), true);
-curl_close($ch);
 
 $conductores = array_map(
     fn($item) => array_merge(['id' => $item['id']], $item['fields']),

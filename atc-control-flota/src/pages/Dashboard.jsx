@@ -1,8 +1,11 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { getVehiculos, getHistorialConductor, cambiarEstadoVehiculo } from '../api/graphApi';
+import { getVehiculos, getHistorialConductor, cambiarEstadoVehiculo, getMisSolicitudes } from '../api/graphApi';
 import SolicitudModal from '../components/SolicitudModal';
 import styles from './Dashboard.module.css';
+import { computeSaldos, presupuestosActivos } from '../utils/presupuesto';
+
+const fmtS = (n) => `S/ ${Number(n).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const api = axios.create({ baseURL: import.meta.env.VITE_API_URL });
 
@@ -36,18 +39,29 @@ const Dashboard = ({ usuario, onNavegar, vehiculoSeleccionado, onVehiculoChange,
   const [estado,           setEstado]           = useState({ tieneInicio: false, tieneCierre: false, tieneCombustible: false });
   const [cargandoEstado,   setCargandoEstado]   = useState(false);
   const [mensajesSup,      setMensajesSup]      = useState([]);
+  const [misSolicitudes,   setMisSolicitudes]   = useState([]);
+  const [historialFuel,    setHistorialFuel]    = useState([]);
   const [cambiandoEstado,  setCambiandoEstado]  = useState(false);
   const [solicitudOpen,    setSolicitudOpen]    = useState(false);
+  const [kmAlert,          setKmAlert]          = useState(false);
+  const [readIds,          setReadIds]          = useState(() => {
+    try { return new Set(JSON.parse(localStorage.getItem(`atc_obs_read_${usuario.Title}`) || '[]')); }
+    catch { return new Set(); }
+  });
+  const [abierto,        setAbierto]        = useState(false);
+  const [verAnteriores,  setVerAnteriores]  = useState(false);
 
-  // Cargar mensajes del supervisor
+  // Cargar mensajes del supervisor + solicitudes propias + historial de combustible
   useEffect(() => {
     getHistorialConductor(usuario.Title)
       .then(regs => {
-        const conObs = regs
-          .filter(r => r.Observaciones_Supervisor)
-          .slice(0, 5);
+        setHistorialFuel(regs);
+        const conObs = regs.filter(r => r.Observaciones_Supervisor).slice(0, 5);
         setMensajesSup(conObs);
       })
+      .catch(() => {});
+    getMisSolicitudes(usuario.Title)
+      .then(sols => setMisSolicitudes(sols))
       .catch(() => {});
   }, [usuario.Title]);
 
@@ -100,6 +114,39 @@ const Dashboard = ({ usuario, onNavegar, vehiculoSeleccionado, onVehiculoChange,
     }
   };
 
+  const handleSolicitudClick = () => {
+    if (vehiculoSeleccionado && !estado.tieneInicio) {
+      setKmAlert(true);
+      return;
+    }
+    setKmAlert(false);
+    setSolicitudOpen(true);
+  };
+
+  const mensajesNoLeidos = mensajesSup.filter(r => !readIds.has(String(r.id)));
+  const marcarUno = (id) => {
+    const next = new Set([...readIds, String(id)]);
+    setReadIds(next);
+    try { localStorage.setItem(`atc_obs_read_${usuario.Title}`, JSON.stringify([...next])); } catch {}
+  };
+
+  const saldosPresupuesto = computeSaldos(misSolicitudes);
+  const activos           = presupuestosActivos(saldosPresupuesto);
+
+  // IDs de solicitudes depositadas ya vistas (localStorage)
+  const [solReadIds, setSolReadIds] = useState(() => {
+    try { return new Set(JSON.parse(localStorage.getItem(`atc_sol_read_${usuario.Title}`) || '[]')); }
+    catch { return new Set(); }
+  });
+  const solsNoLeidas = saldosPresupuesto.filter(s => !solReadIds.has(s.id));
+  const marcarSolLeida = (id) => {
+    const next = new Set([...solReadIds, id]);
+    setSolReadIds(next);
+    try { localStorage.setItem(`atc_sol_read_${usuario.Title}`, JSON.stringify([...next])); } catch {}
+  };
+
+  const totalNotif = mensajesNoLeidos.length + solsNoLeidas.length;
+
   return (
     <div className={styles.page}>
       <div className={styles.container}>
@@ -116,21 +163,6 @@ const Dashboard = ({ usuario, onNavegar, vehiculoSeleccionado, onVehiculoChange,
           </div>
         </div>
 
-        {/* Mensajes del supervisor */}
-        {mensajesSup.length > 0 && (
-          <div className={styles.mensajesBox}>
-            <p className={styles.mensajesTitulo}>💬 Mensajes del supervisor</p>
-            {mensajesSup.map(r => (
-              <div key={r.id} className={styles.mensajeCard}>
-                <p className={styles.mensajeMeta}>
-                  {(r.Title || '').split('_')[0]} · {r.Vehiculo_ID}
-                  {r.Obs_Supervisor_Autor && <span> · 👤 {r.Obs_Supervisor_Autor}</span>}
-                </p>
-                <p className={styles.mensajeTexto}>{r.Observaciones_Supervisor}</p>
-              </div>
-            ))}
-          </div>
-        )}
 
         {/* Selector de vehículo */}
         <div className={styles.selectorBox}>
@@ -196,8 +228,11 @@ const Dashboard = ({ usuario, onNavegar, vehiculoSeleccionado, onVehiculoChange,
         {/* Tarjetas */}
         <div className={styles.grid}>
           {cards.map(card => {
-            const completado  = card.checkKey && estado[card.checkKey];
-            const desactivado = card.id !== 'historial' && (!vehiculoSeleccionado || cargandoEstado);
+            const completado   = card.checkKey && estado[card.checkKey];
+            const needsInicio  = card.id === 'cierre' || card.id === 'combustible';
+            const sinInicio    = needsInicio && vehiculoSeleccionado && !cargandoEstado && !estado.tieneInicio;
+            const desactivado  = card.id !== 'historial' && (!vehiculoSeleccionado || cargandoEstado || sinInicio);
+            const lockMsg      = sinInicio ? '🔒 Registra Km Inicial primero' : '🔒 Elige placa';
             return (
               <button
                 key={card.id}
@@ -209,36 +244,166 @@ const Dashboard = ({ usuario, onNavegar, vehiculoSeleccionado, onVehiculoChange,
                 }}
                 onClick={() => !desactivado && onNavegar(card.id)}
                 disabled={desactivado}
-                title={desactivado ? 'Selecciona un vehículo primero' : ''}
+                title={desactivado ? lockMsg : ''}
               >
                 <span className={styles.cardIcon}>{card.icon}</span>
                 <span className={styles.cardLabel}>{card.label}</span>
                 <span className={styles.cardDesc}>{card.desc}</span>
                 {completado   && <span className={styles.checkBadge}>✓ Registrado hoy</span>}
-                {desactivado  && <span className={styles.lockBadge}>🔒 Elige placa</span>}
+                {desactivado  && <span className={styles.lockBadge}>{lockMsg}</span>}
               </button>
             );
           })}
         </div>
 
         {/* Banner solicitud de presupuesto */}
-        <button className={styles.solicitudBanner} onClick={() => setSolicitudOpen(true)}>
+        <button className={styles.solicitudBanner} onClick={handleSolicitudClick}>
           <span className={styles.solicitudBannerIcon}>💰</span>
           <div className={styles.solicitudBannerText}>
-            <p className={styles.solicitudBannerTitulo}>Solicitar presupuesto de combustible</p>
+            <p className={styles.solicitudBannerTitulo}>Solicitar dinero para combustible</p>
             <p className={styles.solicitudBannerDesc}>Envía una solicitud de fondos a tu supervisor</p>
           </div>
           <span className={styles.solicitudBannerArrow}>›</span>
         </button>
 
+        {/* Alerta: Km Inicial pendiente */}
+        {kmAlert && (
+          <div className={styles.kmAlert}>
+            <div className={styles.kmAlertBody}>
+              <span className={styles.kmAlertIcon}>⚠️</span>
+              <div>
+                <p className={styles.kmAlertTitulo}>Km Inicial no registrado</p>
+                <p className={styles.kmAlertDesc}>
+                  Debes registrar el Km Inicial del día antes de solicitar dinero para combustible.
+                </p>
+              </div>
+            </div>
+            <div className={styles.kmAlertBtns}>
+              <button
+                className={styles.kmAlertBtnPrimary}
+                onClick={() => { setKmAlert(false); onNavegar('inicio'); }}
+              >
+                Registrar ahora →
+              </button>
+              <button className={styles.kmAlertBtnClose} onClick={() => setKmAlert(false)}>✕</button>
+            </div>
+          </div>
+        )}
+
       </div>
+
+      {/* Globo flotante de mensajes + presupuestos */}
+      {(mensajesSup.length > 0 || saldosPresupuesto.length > 0) && (
+        <div className={styles.flotanteWrap}>
+          {abierto && (
+            <div className={styles.flotantePanel}>
+              <div className={styles.flotantePanelHeader}>
+                <span>Avisos</span>
+                <button className={styles.flotantePanelCerrar} onClick={() => setAbierto(false)}>✕</button>
+              </div>
+              <div className={styles.flotantePanelBody}>
+
+                {/* Presupuestos depositados */}
+                {saldosPresupuesto.length > 0 && (
+                  <>
+                    <p className={styles.flotanteSeccion}>💰 Presupuestos de combustible</p>
+                    {saldosPresupuesto.map(s => {
+                      const esNueva = !solReadIds.has(s.id);
+                      const agotado = s.saldo <= 0.005;
+                      const pct     = Math.min(100, (s.gastado / s.Monto) * 100);
+                      return (
+                        <div key={s.id} className={`${styles.mensajeCard} ${esNueva && !agotado ? styles.mensajeCardNuevo : ''}`}>
+                          {esNueva && !agotado && (
+                            <div className={styles.mensajeCardTop}>
+                              <span className={styles.mensajeNuevoBadge}>Depositado</span>
+                              <button className={styles.mensajeCerrar} onClick={() => marcarSolLeida(s.id)}>✕</button>
+                            </div>
+                          )}
+                          <p className={styles.mensajeMeta}>{s.Placa} · {s.Fecha_Depositado || s.Fecha_Solicitud}</p>
+                          <div className={styles.presupuestoBar}>
+                            <div className={styles.presupuestoFila}>
+                              <span>Monto</span><strong>{fmtS(s.Monto)}</strong>
+                            </div>
+                            <div className={styles.presupuestoFila}>
+                              <span>Gastado</span><span>{fmtS(s.gastado)}</span>
+                            </div>
+                            <div className={`${styles.presupuestoFila} ${agotado ? styles.presupuestoAgotado : styles.presupuestoSaldo}`}>
+                              <span>Saldo</span><strong>{agotado ? 'Agotado' : fmtS(s.saldo)}</strong>
+                            </div>
+                            <div className={styles.presupuestoProg}>
+                              <div className={styles.presupuestoProgBar} style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </>
+                )}
+
+                {/* Mensajes del supervisor */}
+                {mensajesSup.length > 0 && (
+                  <>
+                    <p className={styles.flotanteSeccion}>💬 Mensajes del supervisor</p>
+                    {mensajesNoLeidos.length === 0 && (
+                      <p className={styles.mensajesVacio}>Sin mensajes nuevos.</p>
+                    )}
+                    {mensajesNoLeidos.map(r => (
+                      <div key={r.id} className={`${styles.mensajeCard} ${styles.mensajeCardNuevo}`}>
+                        <div className={styles.mensajeCardTop}>
+                          <span className={styles.mensajeNuevoBadge}>Nuevo</span>
+                          <button className={styles.mensajeCerrar} onClick={() => marcarUno(r.id)}>✕</button>
+                        </div>
+                        <p className={styles.mensajeMeta}>
+                          {(r.Title || '').split('_')[0]} · {r.Vehiculo_ID}
+                          {r.Obs_Supervisor_Autor && <span> · 👤 {r.Obs_Supervisor_Autor}</span>}
+                        </p>
+                        <p className={styles.mensajeTexto}>{r.Observaciones_Supervisor}</p>
+                      </div>
+                    ))}
+                    {(() => {
+                      const leidos = mensajesSup.filter(r => readIds.has(String(r.id)));
+                      if (!leidos.length) return null;
+                      return (
+                        <>
+                          <button className={styles.btnVerAnteriores} onClick={() => setVerAnteriores(v => !v)}>
+                            {verAnteriores ? '▲ Ocultar anteriores' : `▼ Ver anteriores (${leidos.length})`}
+                          </button>
+                          {verAnteriores && leidos.map(r => (
+                            <div key={r.id} className={styles.mensajeCard}>
+                              <p className={styles.mensajeMeta}>
+                                {(r.Title || '').split('_')[0]} · {r.Vehiculo_ID}
+                                {r.Obs_Supervisor_Autor && <span> · 👤 {r.Obs_Supervisor_Autor}</span>}
+                              </p>
+                              <p className={styles.mensajeTexto}>{r.Observaciones_Supervisor}</p>
+                            </div>
+                          ))}
+                        </>
+                      );
+                    })()}
+                  </>
+                )}
+
+              </div>
+            </div>
+          )}
+          <button className={styles.flotanteBtn} onClick={() => setAbierto(a => !a)}>
+            💬
+            {totalNotif > 0 && (
+              <span className={styles.flotanteBadge}>{totalNotif}</span>
+            )}
+          </button>
+        </div>
+      )}
 
       {solicitudOpen && (
         <SolicitudModal
           usuario={usuario}
           vehiculos={vehiculos}
           vehiculoSeleccionado={vehiculoSeleccionado}
+          kmInicio={estado.registro?.Km_inicio ?? null}
+          hoy={hoyLocal()}
           onClose={() => setSolicitudOpen(false)}
+          activos={activos}
         />
       )}
     </div>

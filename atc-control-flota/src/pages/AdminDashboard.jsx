@@ -8,11 +8,13 @@ import {
 import {
   getVehiculos, getConductores, getHistorialSupervisor,
   marcarCheck, guardarObsSupervisor, getEstadoDia,
-  getSolicitudes, aprobarSolicitud,
+  getSolicitudes, aprobarSolicitud, getMisSolicitudes,
 } from '../api/graphApi';
-import ConfirmModal from '../components/ConfirmModal';
-import RegistroForm from '../components/RegistroForm';
-import Historial   from '../components/Historial';
+import ConfirmModal   from '../components/ConfirmModal';
+import RegistroForm   from '../components/RegistroForm';
+import Historial      from '../components/Historial';
+import SolicitudModal from '../components/SolicitudModal';
+import { computeSaldos, presupuestosActivos } from '../utils/presupuesto';
 import styles from './AdminDashboard.module.css';
 
 const hoyISO = () => {
@@ -111,6 +113,12 @@ const fmtFecha = (titulo) => {
   return `${d}/${m}/${y?.slice(2)}`;
 };
 
+const fmtFechaSol = (f) => {
+  if (!f) return '—';
+  const [y, m, d] = f.split('-');
+  return d && m && y ? `${d}/${m}/${y}` : f;
+};
+
 const estadoVehiculo = (estado) => {
   if (!estado) return <span className={styles.badgeGris}>—</span>;
   if (estado === 'Disponible')        return <span className={styles.badgeVerde}>{estado}</span>;
@@ -120,7 +128,7 @@ const estadoVehiculo = (estado) => {
 };
 
 // ── Tarjeta compacta de registro ──────────────────────────────────────────────
-const RegistroCard = ({ r, onVer, onCheck, checkeando }) => {
+const RegistroCard = ({ r, onVer, onCheck, checkeando, onQuickObs }) => {
   const kmOk    = r.Km_inicio != null && r.Km_final != null;
   const checked = !!r.Check_Supervisor;
   return (
@@ -130,11 +138,18 @@ const RegistroCard = ({ r, onVer, onCheck, checkeando }) => {
         <span className={styles.registroConductor}>{(r.Conductor||'—').split(' ').slice(0,2).join(' ')}</span>
         <span className={styles.registroVehiculo}>{r.Vehiculo_ID||'—'}</span>
         <span className={styles.registroCheckCell} onClick={e => e.stopPropagation()}>
-          {!kmOk ? <span className={styles.badgeGris} style={{fontSize:'0.65rem',padding:'2px 5px'}}>—</span>
-            : checked
-            ? <button className={styles.checkBtnDoneXs} onClick={()=>onCheck(r)} disabled={checkeando===r.id}>{checkeando===r.id?'…':'✓'}</button>
-            : <button className={styles.checkBtnXs} onClick={()=>onCheck(r)} disabled={checkeando===r.id}>{checkeando===r.id?'…':'Check'}</button>
-          }
+          <div style={{display:'flex',flexDirection:'column',gap:3,alignItems:'flex-end'}}>
+            <button
+              className={r.Observaciones_Supervisor ? styles.obsQuickBtnActive : styles.obsQuickBtn}
+              onClick={() => onQuickObs(r)}
+              title={r.Observaciones_Supervisor || 'Agregar observación'}
+            >💬</button>
+            {!kmOk ? <span className={styles.badgeGris} style={{fontSize:'0.65rem',padding:'2px 5px'}}>—</span>
+              : checked
+              ? <button className={styles.checkBtnDoneXs} onClick={()=>onCheck(r)} disabled={checkeando===r.id}>{checkeando===r.id?'…':'✓'}</button>
+              : <button className={styles.checkBtnXs} onClick={()=>onCheck(r)} disabled={checkeando===r.id}>{checkeando===r.id?'…':'Check'}</button>
+            }
+          </div>
         </span>
       </div>
       <div className={styles.registroIconos}>
@@ -143,16 +158,20 @@ const RegistroCard = ({ r, onVer, onCheck, checkeando }) => {
         {kmOk && <span className={`${styles.ic} ${styles.icRec}`}>↗ {(r.Km_final - r.Km_inicio).toLocaleString()} km</span>}
         {r.Recarga_Combustible && <span className={`${styles.ic} ${styles.icComb}`}>⛽ {r.Galones ?? ''}gal</span>}
         {r.Observaciones       && <span className={`${styles.ic} ${styles.icObs}`}>📝</span>}
-        {r.Observaciones_Supervisor && <span className={`${styles.ic} ${styles.icSupObs}`}>💬</span>}
+        {r.Observaciones_Supervisor && (
+          <span className={`${styles.ic} ${styles.icSupObs}`}>
+            💬 {r.Observaciones_Supervisor.slice(0,28)}{r.Observaciones_Supervisor.length>28?'…':''}
+          </span>
+        )}
       </div>
     </div>
   );
 };
 
 // ── Modal de detalle de registro ──────────────────────────────────────────────
-const RegistroDetalleModal = ({ r, usuario, onClose, onCheck, checkeando, onSaveObs }) => {
+const RegistroDetalleModal = ({ r, usuario, onClose, onCheck, checkeando, onSaveObs, autoEditObs = false }) => {
   const [obsTexto,  setObsTexto]  = useState(r.Observaciones_Supervisor || '');
-  const [editObs,   setEditObs]   = useState(false);
+  const [editObs,   setEditObs]   = useState(autoEditObs);
   const [guardando, setGuardando] = useState(false);
   const kmOk    = r.Km_inicio != null && r.Km_final != null;
   const checked = !!r.Check_Supervisor;
@@ -260,6 +279,7 @@ const RegistroDetalleModal = ({ r, usuario, onClose, onCheck, checkeando, onSave
 const AdminDashboard = ({ usuario, onLogout }) => {
   const [tab,        setTab]        = useState('dashboard');
   const [tabDash,    setTabDash]    = useState('hoy');
+  const [tabHistMain, setTabHistMain] = useState('registros');
   const [tabHist,    setTabHist]    = useState('lista');
   const [tabGrafica, setTabGrafica] = useState('km');
 
@@ -273,14 +293,23 @@ const AdminDashboard = ({ usuario, onLogout }) => {
   const [checkeando,  setCheckeando]  = useState(null);
   const [confirm,     setConfirm]     = useState(null);
   const [detalle,     setDetalle]     = useState(null);
+  const [solicExp,        setSolicExp]        = useState(true);
+  const [solicFechaHoy,   setSolicFechaHoy]   = useState(() => hoyISO());
+  const [solicHistDesde,  setSolicHistDesde]  = useState('');
+  const [solicHistHasta,  setSolicHistHasta]  = useState('');
+  const [detalleAutoObs, setDetalleAutoObs] = useState(false);
 
   // Tab Registro
   const [regConductor,      setRegConductor]      = useState(null);
+  const [regProyecto,       setRegProyecto]        = useState('');
   const [regVehiculo,       setRegVehiculo]        = useState(null);
   const [regVistaActiva,    setRegVistaActiva]     = useState(null);
   const [regEstado,         setRegEstado]          = useState({ tieneInicio: false, tieneCierre: false, tieneCombustible: false });
   const [regCargandoEstado, setRegCargandoEstado]  = useState(false);
   const [regRefresh,        setRegRefresh]         = useState(0);
+  const [regSolicitudOpen,  setRegSolicitudOpen]   = useState(false);
+  const [regKmAlert,        setRegKmAlert]         = useState(false);
+  const [regMisSolicitudes, setRegMisSolicitudes]  = useState([]);
 
   // Filtros dashboard
   const [dashProyecto,  setDashProyecto]  = useState('');
@@ -326,6 +355,13 @@ const AdminDashboard = ({ usuario, onLogout }) => {
 
   const proyectosSup = (usuario.Proyecto || '').split('-').map(p => p.trim()).filter(Boolean);
 
+  const refrescarSolicitudes = () => {
+    getSolicitudes().then(sols => {
+      if (proyectosSup.length > 0) sols = sols.filter(s => proyectosSup.includes(s.Proyecto));
+      setSolicitudes(sols);
+    }).catch(() => {});
+  };
+
   useEffect(() => {
     Promise.all([getHistorialSupervisor(), getConductores(), getVehiculos(), getSolicitudes()])
       .then(([regs, conds, vehs, sols]) => {
@@ -344,6 +380,14 @@ const AdminDashboard = ({ usuario, onLogout }) => {
       })
       .catch(e => setError(e.message))
       .finally(() => setCargando(false));
+
+    // Refresca solicitudes cada 90 s y al volver al foco para no mostrar estados viejos
+    const intervalo = setInterval(refrescarSolicitudes, 90_000);
+    window.addEventListener('focus', refrescarSolicitudes);
+    return () => {
+      clearInterval(intervalo);
+      window.removeEventListener('focus', refrescarSolicitudes);
+    };
   }, []);
 
   // ── KPIs ──────────────────────────────────────────────────────────────────
@@ -394,11 +438,27 @@ const AdminDashboard = ({ usuario, onLogout }) => {
   const proyectosDisp   = useMemo(() => [...new Set(registros.map(r=>r.Proyecto).filter(Boolean))].sort(), [registros]);
   const conductoresDisp = useMemo(() => [...new Set(registros.map(r=>r.Conductor).filter(Boolean))].sort(), [registros]);
 
+  // Auto-set supervisor as the active "conductor" when entering registro tab
+  useEffect(() => {
+    if (tab === 'registro') setRegConductor(usuario);
+  }, [tab]);
+
+  // Reset vehicle when project changes
+  useEffect(() => { setRegVehiculo(null); }, [regProyecto]);
+
+  // Load supervisor's own solicitudes for the solicitud banner
+  useEffect(() => {
+    if (tab === 'registro' && usuario?.Title) {
+      getMisSolicitudes(usuario.Title)
+        .then(res => { if (res.success) setRegMisSolicitudes(res.solicitudes || []); })
+        .catch(() => {});
+    }
+  }, [tab, usuario?.Title]);
+
   const regVehiculos = useMemo(() => {
-    if (!regConductor) return vehiculos;
-    const proyectos = (regConductor.Proyecto ?? '').split('-').map(p => p.trim()).filter(Boolean);
-    return proyectos.length > 0 ? vehiculos.filter(v => proyectos.includes(v.Proyecto)) : vehiculos;
-  }, [vehiculos, regConductor]);
+    const pActivo = regProyecto || (proyectosSup.length === 1 ? proyectosSup[0] : '');
+    return pActivo ? vehiculos.filter(v => v.Proyecto === pActivo) : vehiculos;
+  }, [vehiculos, regProyecto, proyectosSup]);
 
   // ── Vehículos disponibles en el período/proyecto seleccionado ────────────
   const vehiculosDisp = useMemo(() => {
@@ -721,16 +781,20 @@ const AdminDashboard = ({ usuario, onLogout }) => {
     setProcesando(sol.id);
     try {
       await aprobarSolicitud(sol.id, accion, usuario.Title, sol.Monto, sol.Placa, sol.Conductor);
+      // Optimistic update inmediato
       setSolicitudes(prev => prev.map(s =>
         s.id === sol.id
-          ? { ...s, Estado: accion === 'aprobar' ? 'En espera' : 'Rechazado', Supervisor: accion === 'aprobar' ? usuario.Title : s.Supervisor }
+          ? { ...s, Estado: accion === 'aprobar' ? 'Aprobado' : 'Rechazado', Supervisor: accion === 'aprobar' ? usuario.Title : s.Supervisor }
           : s
       ));
+      // Refresh desde servidor para reflejar cualquier cambio de estado adicional
+      refrescarSolicitudes();
     } catch { alert('Error al procesar la solicitud'); }
     finally  { setProcesando(null); }
   };
 
-  const handleCheck = (r) => setConfirm({ registro: r });
+  const handleCheck    = (r) => setConfirm({ registro: r });
+  const handleQuickObs = (r) => { setDetalle(r); setDetalleAutoObs(true); };
 
   const confirmarCheck = async () => {
     const r = confirm.registro;
@@ -765,8 +829,8 @@ const AdminDashboard = ({ usuario, onLogout }) => {
           <div className={styles.headerLeft}>
             <img src="/ATC_LOGO_supervisor.png" alt="ATC" className={styles.navLogo} />
             <div>
-              <p className={styles.headerTitle}>Registrando como conductor</p>
-              <p className={styles.headerSub}>{regConductor?.Title}</p>
+              <p className={styles.headerTitle}>Registrando como supervisor</p>
+              <p className={styles.headerSub}>{usuario.Title}{regProyecto ? ` · ${regProyecto}` : ''}</p>
             </div>
           </div>
           <div className={styles.headerRight}>
@@ -775,8 +839,13 @@ const AdminDashboard = ({ usuario, onLogout }) => {
           </div>
         </header>
         {regVistaActiva === 'historial'
-          ? <Historial usuario={regConductor} vehiculoSeleccionado={regVehiculo} esSupervisor={false} />
-          : <RegistroForm usuario={regConductor} accion={regVistaActiva} vehiculoInicial={regVehiculo} onVolver={volverAlPanel} />
+          ? <Historial usuario={usuario} vehiculoSeleccionado={regVehiculo} esSupervisor={false} />
+          : <RegistroForm
+              usuario={{ ...usuario, Proyecto: regProyecto || proyectosSup[0] || usuario.Proyecto }}
+              accion={regVistaActiva}
+              vehiculoInicial={regVehiculo}
+              onVolver={volverAlPanel}
+            />
         }
       </div>
     );
@@ -828,60 +897,6 @@ const AdminDashboard = ({ usuario, onLogout }) => {
 
             {tabDash === 'hoy' && (
               <>
-                {/* ── Solicitudes pendientes ── */}
-                {solicitudes.filter(s => !s.Supervisor && s.Estado !== 'Rechazado').length > 0 && (
-                  <div className={styles.tablaWrapper} style={{marginBottom: 20}}>
-                    <table className={styles.tabla}>
-                      <thead>
-                        <tr>
-                          <th colSpan={5} style={{background:'#92400e', textAlign:'left'}}>
-                            Solicitudes de presupuesto pendientes&nbsp;
-                            <span style={{background:'#fff3', borderRadius:8, padding:'1px 8px', fontSize:'0.8rem'}}>
-                              {solicitudes.filter(s => !s.Supervisor && s.Estado !== 'Rechazado').length}
-                            </span>
-                          </th>
-                        </tr>
-                        <tr style={{background:'#fef3c7'}}>
-                          <th style={{color:'#92400e'}}>Conductor</th>
-                          <th style={{color:'#92400e'}}>Placa</th>
-                          <th style={{color:'#92400e'}}>Monto</th>
-                          <th style={{color:'#92400e'}}>Estado</th>
-                          <th style={{color:'#92400e'}}>Acciones</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {solicitudes
-                          .filter(s => !s.Supervisor && s.Estado !== 'Rechazado')
-                          .map(sol => (
-                            <tr key={sol.id}>
-                              <td><strong>{sol.Conductor}</strong></td>
-                              <td>{sol.Placa}</td>
-                              <td><strong>S/ {Number(sol.Monto).toLocaleString('es-PE', {minimumFractionDigits:2})}</strong></td>
-                              <td><span className={styles.badgeAmarillo}>{sol.Estado}</span></td>
-                              <td onClick={e => e.stopPropagation()}>
-                                <div style={{display:'flex', gap:6}}>
-                                  <button
-                                    className={styles.checkBtnXs}
-                                    style={{background:'#15803d'}}
-                                    onClick={() => handleSolicitud(sol, 'aprobar')}
-                                    disabled={procesando === sol.id}
-                                  >{procesando === sol.id ? '…' : 'Aprobar'}</button>
-                                  <button
-                                    className={styles.checkBtnXs}
-                                    style={{background:'#b91c1c'}}
-                                    onClick={() => handleSolicitud(sol, 'rechazar')}
-                                    disabled={procesando === sol.id}
-                                  >{procesando === sol.id ? '…' : 'Rechazar'}</button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))
-                        }
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
                 <div className={styles.filtros} style={{marginBottom:12}}>
                   <select className={styles.filtroSelect} value={dashProyecto} onChange={e=>setDashProyecto(e.target.value)}>
                     <option value="">Todos los proyectos</option>
@@ -917,16 +932,27 @@ const AdminDashboard = ({ usuario, onLogout }) => {
                                       {kmOk && <span className={`${styles.ic} ${styles.icRec}`}>↗ {(r.Km_final - r.Km_inicio).toLocaleString()} km</span>}
                                       {r.Recarga_Combustible && <span className={`${styles.ic} ${styles.icComb}`}>⛽ {r.Galones ?? ''}gal</span>}
                                       {r.Observaciones && <span className={`${styles.ic} ${styles.icObs}`}>📝</span>}
-                                      {r.Observaciones_Supervisor && <span className={`${styles.ic} ${styles.icSupObs}`}>💬</span>}
+                                      {r.Observaciones_Supervisor && (
+                                        <span className={`${styles.ic} ${styles.icSupObs}`}>
+                                          💬 {r.Observaciones_Supervisor.slice(0,25)}{r.Observaciones_Supervisor.length>25?'…':''}
+                                        </span>
+                                      )}
                                     </div>
                                   </td>
                                   <td onClick={e => e.stopPropagation()}>
-                                    {!kmOk
-                                      ? <span className={styles.badgeGris} style={{fontSize:'0.65rem',padding:'2px 5px'}}>—</span>
-                                      : checked
-                                      ? <button className={styles.checkBtnDoneXs} onClick={() => handleCheck(r)} disabled={checkeando === r.id}>{checkeando === r.id ? '…' : '✓'}</button>
-                                      : <button className={styles.checkBtnXs} onClick={() => handleCheck(r)} disabled={checkeando === r.id}>{checkeando === r.id ? '…' : 'Check'}</button>
-                                    }
+                                    <div style={{display:'flex',gap:5,alignItems:'center',justifyContent:'flex-end'}}>
+                                      <button
+                                        className={r.Observaciones_Supervisor ? styles.obsQuickBtnActive : styles.obsQuickBtn}
+                                        onClick={() => handleQuickObs(r)}
+                                        title={r.Observaciones_Supervisor || 'Agregar observación'}
+                                      >💬</button>
+                                      {!kmOk
+                                        ? <span className={styles.badgeGris} style={{fontSize:'0.65rem',padding:'2px 5px'}}>—</span>
+                                        : checked
+                                        ? <button className={styles.checkBtnDoneXs} onClick={() => handleCheck(r)} disabled={checkeando === r.id}>{checkeando === r.id ? '…' : '✓'}</button>
+                                        : <button className={styles.checkBtnXs} onClick={() => handleCheck(r)} disabled={checkeando === r.id}>{checkeando === r.id ? '…' : 'Check'}</button>
+                                      }
+                                    </div>
                                   </td>
                                 </tr>
                               );
@@ -936,12 +962,89 @@ const AdminDashboard = ({ usuario, onLogout }) => {
                       </div>
                       <div className={styles.mobileOnly}>
                         {registrosHoy.map(r => (
-                          <RegistroCard key={r.id} r={r} onVer={setDetalle} onCheck={handleCheck} checkeando={checkeando} />
+                          <RegistroCard key={r.id} r={r} onVer={setDetalle} onCheck={handleCheck} checkeando={checkeando} onQuickObs={handleQuickObs} />
                         ))}
                       </div>
                     </>
                   )
                 }
+
+                {/* ── Solicitudes pendientes (todas las En espera) ── */}
+                {(() => {
+                  const pendientes = solicitudes
+                    .filter(s =>
+                      s.Estado === 'En espera' &&
+                      (!dashProyecto  || s.Proyecto  === dashProyecto) &&
+                      (!dashConductor || s.Conductor === dashConductor)
+                    )
+                    .sort((a, b) => (a.Fecha_Solicitud || '').localeCompare(b.Fecha_Solicitud || ''));
+                  if (solicitudes.filter(s => s.Estado === 'En espera').length === 0) return null;
+                  return (
+                    <div style={{marginTop:16, borderRadius:10, overflow:'hidden', boxShadow:'0 1px 6px rgba(0,0,0,0.08)'}}>
+                      <div className={styles.solicHeader} onClick={() => setSolicExp(v => !v)}>
+                        <span className={styles.solicHeaderTitle}>
+                          💰 Solicitudes pendientes
+                          {pendientes.length > 0 && <span className={styles.solicCount}>{pendientes.length}</span>}
+                        </span>
+                        <span className={styles.solicToggle}>{solicExp ? '▲' : '▼'}</span>
+                      </div>
+                      {solicExp && (
+                        <>
+                          {pendientes.length === 0
+                            ? <p style={{textAlign:'center',padding:'16px',color:'#94a3b8',fontSize:'0.85rem',background:'#fff',margin:0}}>
+                                Sin solicitudes pendientes.
+                              </p>
+                            : (
+                              <div className={styles.tablaWrapper} style={{borderRadius:'0 0 10px 10px', boxShadow:'none'}}>
+                                <table className={styles.tabla}>
+                                  <thead>
+                                    <tr style={{background:'#fef3c7'}}>
+                                      <th style={{color:'#92400e'}}>Fecha solicitud</th>
+                                      <th style={{color:'#92400e'}}>Conductor</th>
+                                      <th style={{color:'#92400e'}}>Placa</th>
+                                      <th style={{color:'#92400e'}}>Monto</th>
+                                      <th style={{color:'#92400e'}} className={styles.desktopOnly}>Km Inicio</th>
+                                      <th style={{color:'#92400e'}}>Acciones</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {pendientes.map(sol => (
+                                      <tr key={sol.id}>
+                                        <td style={{fontSize:'0.78rem',color:'#92400e',whiteSpace:'nowrap',fontWeight:600}}>
+                                          {sol.Fecha_Solicitud ? new Date(sol.Fecha_Solicitud + 'T00:00:00').toLocaleDateString('es-PE', {day:'2-digit',month:'2-digit',year:'numeric'}) : '—'}
+                                        </td>
+                                        <td><strong>{(sol.Conductor||'').split(' ').slice(0,2).join(' ')}</strong></td>
+                                        <td>{sol.Placa}</td>
+                                        <td><strong>S/ {Number(sol.Monto).toLocaleString('es-PE',{minimumFractionDigits:2})}</strong></td>
+                                        <td className={styles.desktopOnly} style={{fontSize:'0.78rem',color:'#64748b'}}>
+                                          {sol.Km_Inicio_Dia != null ? sol.Km_Inicio_Dia.toLocaleString() + ' km' : '—'}
+                                        </td>
+                                        <td onClick={e => e.stopPropagation()}>
+                                          <div style={{display:'flex', gap:5}}>
+                                            <button className={styles.checkBtnXs} style={{background:'#15803d'}}
+                                              onClick={() => handleSolicitud(sol, 'aprobar')}
+                                              disabled={procesando === sol.id}>
+                                              {procesando === sol.id ? '…' : 'Aprobar'}
+                                            </button>
+                                            <button className={styles.checkBtnXs} style={{background:'#b91c1c'}}
+                                              onClick={() => handleSolicitud(sol, 'rechazar')}
+                                              disabled={procesando === sol.id}>
+                                              {procesando === sol.id ? '…' : 'Rechazar'}
+                                            </button>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )
+                          }
+                        </>
+                      )}
+                    </div>
+                  );
+                })()}
               </>
             )}
 
@@ -997,9 +1100,18 @@ const AdminDashboard = ({ usuario, onLogout }) => {
         {/* ════════════ HISTORIAL ════════════ */}
         {tab === 'historial' && (
           <>
-            {/* Sub-tabs: Lista | Gráficas */}
+            {/* Sub-tabs principales: Registros | Solicitudes */}
             <div className={styles.subTabs}>
-              {[['lista','📋 Lista'],['graficas','📊 Gráficas']].map(([id,label]) => (
+              {[['registros','📋 Registros'],['solicitudes','💰 Solicitudes']].map(([id,label]) => (
+                <button key={id} className={`${styles.subTab} ${tabHistMain===id?styles.subTabActive:''}`} onClick={()=>setTabHistMain(id)}>{label}</button>
+              ))}
+            </div>
+
+            {/* ── Sub-tab: Registros ── */}
+            {tabHistMain === 'registros' && (<>
+            {/* Sub-tabs Lista | Gráficas */}
+            <div className={styles.subTabs} style={{marginTop:8}}>
+              {[['lista','Lista'],['graficas','📊 Gráficas']].map(([id,label]) => (
                 <button key={id} className={`${styles.subTab} ${tabHist===id?styles.subTabActive:''}`} onClick={()=>setTabHist(id)}>{label}</button>
               ))}
             </div>
@@ -1441,12 +1553,89 @@ const AdminDashboard = ({ usuario, onLogout }) => {
                 )}
               </>
             )}
+            </>)}
+
+            {/* ── Sub-tab: Solicitudes (historial) ── */}
+            {tabHistMain === 'solicitudes' && (() => {
+              const solsHist = solicitudes.filter(s =>
+                s.Estado === 'Aprobado' || s.Estado === 'Rechazado' ||
+                s.Estado === 'Depositado' || s.Estado === 'Cerrado'
+              ).filter(s => {
+                const f = s.Fecha_Solicitud || '';
+                if (solicHistDesde && f < solicHistDesde) return false;
+                if (solicHistHasta && f > solicHistHasta) return false;
+                return true;
+              }).sort((a, b) => (b.Fecha_Solicitud || '').localeCompare(a.Fecha_Solicitud || ''));
+
+              return (
+                <>
+                  <div className={styles.solicFiltroFecha} style={{marginTop:12}}>
+                    <span className={styles.solicFiltroLabel}>Desde</span>
+                    <input type="date" className={styles.solicFiltroInput}
+                      value={solicHistDesde} onChange={e => setSolicHistDesde(e.target.value)} />
+                    <span className={styles.solicFiltroLabel}>Hasta</span>
+                    <input type="date" className={styles.solicFiltroInput}
+                      value={solicHistHasta} onChange={e => setSolicHistHasta(e.target.value)} />
+                    {(solicHistDesde || solicHistHasta) && (
+                      <button className={styles.solicFiltroClear}
+                        onClick={() => { setSolicHistDesde(''); setSolicHistHasta(''); }}>
+                        ✕ Limpiar
+                      </button>
+                    )}
+                    <span className={styles.conteo} style={{marginLeft:'auto'}}>{solsHist.length} solicitudes</span>
+                  </div>
+                  {solsHist.length === 0
+                    ? <p className={styles.vacio}>Sin solicitudes en este período.</p>
+                    : (
+                      <div className={styles.tablaWrapper} style={{marginTop:8}}>
+                        <table className={styles.tabla}>
+                          <thead>
+                            <tr>
+                              <th>Fecha</th>
+                              <th>Conductor</th>
+                              <th>Placa</th>
+                              <th>Monto</th>
+                              <th className={styles.desktopOnly}>Km Inicio</th>
+                              <th>Estado</th>
+                              <th className={styles.desktopOnly}>Supervisor</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {solsHist.map(sol => (
+                              <tr key={sol.id}>
+                                <td style={{whiteSpace:'nowrap'}}>{fmtFechaSol(sol.Fecha_Solicitud)}</td>
+                                <td><strong>{(sol.Conductor||'').split(' ').slice(0,2).join(' ')}</strong></td>
+                                <td>{sol.Placa}</td>
+                                <td><strong>S/ {Number(sol.Monto).toLocaleString('es-PE',{minimumFractionDigits:2})}</strong></td>
+                                <td className={styles.desktopOnly} style={{fontSize:'0.78rem',color:'#64748b'}}>
+                                  {sol.Km_Inicio_Dia != null ? sol.Km_Inicio_Dia.toLocaleString() + ' km' : '—'}
+                                </td>
+                                <td>
+                                  {sol.Estado === 'Aprobado'
+                                    ? <span className={styles.badgeVerde}>Aprobado</span>
+                                    : <span className={styles.badgeRojo}>Rechazado</span>}
+                                </td>
+                                <td className={styles.desktopOnly} style={{fontSize:'0.78rem',color:'#64748b'}}>
+                                  {sol.Supervisor || '—'}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )
+                  }
+                </>
+              );
+            })()}
           </>
         )}
 
         {/* ════════════ REGISTRO ════════════ */}
         {tab === 'registro' && (
           <div>
+
+            {/* ── SELECTOR DE CONDUCTOR — comentado: el supervisor registra con su propio nombre ──
             <div className={styles.graficaCard}>
               <p className={styles.graficaTitulo}>Selecciona el conductor</p>
               <select
@@ -1473,50 +1662,115 @@ const AdminDashboard = ({ usuario, onLogout }) => {
                 ))}
               </select>
             </div>
+            ── FIN SELECTOR CONDUCTOR ── */}
 
-            {regConductor && (
+            {/* Info del supervisor (registra a su propio nombre) */}
+            <div className={styles.graficaCard} style={{ marginBottom: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <div style={{ width: 44, height: 44, borderRadius: '50%', background: 'linear-gradient(135deg, #1a3a6b, #0a1e45)', color: '#fff', fontSize: '1.2rem', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  {usuario.Title?.charAt(0).toUpperCase()}
+                </div>
+                <div>
+                  <p style={{ margin: 0, fontWeight: 700, fontSize: '1rem', color: '#0a1e45' }}>{usuario.Title}</p>
+                  <p style={{ margin: '3px 0 0', fontSize: '0.75rem', color: '#64748b' }}>Supervisor · registrando a su nombre</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Selector de proyecto (solo si el supervisor tiene más de uno) */}
+            {proyectosSup.length > 1 && (
+              <div className={styles.graficaCard}>
+                <p className={styles.graficaTitulo}>Selecciona el proyecto</p>
+                <select
+                  className={styles.filtroSelect}
+                  style={{ width: '100%', fontSize: '0.9rem', padding: '10px 12px' }}
+                  value={regProyecto}
+                  onChange={e => setRegProyecto(e.target.value)}
+                >
+                  <option value="">— Elige un proyecto —</option>
+                  {proyectosSup.map(p => <option key={p} value={p}>{p}</option>)}
+                </select>
+              </div>
+            )}
+
+            {/* Selector de vehículo (visible cuando ya hay proyecto o solo hay uno) */}
+            {(proyectosSup.length <= 1 || regProyecto) && (
+              <div className={styles.graficaCard}>
+                <p className={styles.graficaTitulo}>Selecciona el vehículo</p>
+                <select
+                  className={styles.filtroSelect}
+                  style={{ width: '100%', fontSize: '0.9rem', padding: '10px 12px' }}
+                  value={regVehiculo?.id ?? ''}
+                  onChange={e => {
+                    const v = regVehiculos.find(x => String(x.id) === e.target.value);
+                    setRegVehiculo(v ?? null);
+                  }}
+                >
+                  <option value="">— Elige una placa —</option>
+                  {regVehiculos.map(v => {
+                    const proy = [v.Proyecto, v.Subproyecto].filter(Boolean).join(' · ');
+                    return (
+                      <option key={v.id} value={v.id}>
+                        {v.Placa || v.Title}{proy ? ` — ${proy}` : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+                {regCargandoEstado && <p style={{ margin: '8px 0 0', fontSize: '0.82rem', color: '#94a3b8' }}>Verificando registros de hoy...</p>}
+              </div>
+            )}
+
+            {/* Acciones de registro */}
+            {regVehiculo && (
               <>
-                <div className={styles.graficaCard} style={{ marginBottom: 14 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                    <div style={{ width: 44, height: 44, borderRadius: '50%', background: 'linear-gradient(135deg, #1a3a6b, #0a1e45)', color: '#fff', fontSize: '1.2rem', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                      {regConductor.Title?.charAt(0).toUpperCase()}
+                <p style={{ fontSize: '0.88rem', fontWeight: 600, color: '#666', textAlign: 'center', margin: '20px 0 14px' }}>¿Qué deseas registrar?</p>
+                <button className={styles.solicitudBanner} onClick={() => {
+                  if (!regEstado.tieneInicio) { setRegKmAlert(true); return; }
+                  setRegKmAlert(false); setRegSolicitudOpen(true);
+                }}>
+                  <span className={styles.solicitudBannerIcon}>💰</span>
+                  <div className={styles.solicitudBannerText}>
+                    <p className={styles.solicitudBannerTitulo}>Solicitar dinero para combustible</p>
+                    <p className={styles.solicitudBannerDesc}>Envía una solicitud de fondos a logística</p>
+                  </div>
+                  <span className={styles.solicitudBannerArrow}>›</span>
+                </button>
+                {regKmAlert && (
+                  <div className={styles.kmAlert}>
+                    <div className={styles.kmAlertBody}>
+                      <span className={styles.kmAlertIcon}>⚠️</span>
+                      <div>
+                        <p className={styles.kmAlertTitulo}>Km Inicial no registrado</p>
+                        <p className={styles.kmAlertDesc}>Debes registrar el Km Inicial del día antes de solicitar dinero para combustible.</p>
+                      </div>
                     </div>
-                    <div>
-                      <p style={{ margin: 0, fontWeight: 700, fontSize: '1rem', color: '#0a1e45' }}>{regConductor.Title}</p>
-                      {regConductor.Proyecto && <p style={{ margin: '3px 0 0', fontSize: '0.75rem', color: '#1a3a6b', fontWeight: 600 }}>📁 {regConductor.Proyecto}</p>}
+                    <div className={styles.kmAlertBtns}>
+                      <button className={styles.kmAlertBtnPrimary} onClick={() => { setRegKmAlert(false); setRegVistaActiva('inicio'); }}>Registrar ahora →</button>
+                      <button className={styles.kmAlertBtnClose} onClick={() => setRegKmAlert(false)}>✕</button>
                     </div>
                   </div>
-                </div>
+                )}
 
-                <div className={styles.graficaCard}>
-                  <p className={styles.graficaTitulo}>Selecciona el vehículo</p>
-                  <select
-                    className={styles.filtroSelect}
-                    style={{ width: '100%', fontSize: '0.9rem', padding: '10px 12px' }}
-                    value={regVehiculo?.id ?? ''}
-                    onChange={e => {
-                      const v = regVehiculos.find(x => String(x.id) === e.target.value);
-                      setRegVehiculo(v ?? null);
-                    }}
-                  >
-                    <option value="">— Elige una placa —</option>
-                    {regVehiculos.map(v => {
-                      const proy = [v.Proyecto, v.Subproyecto].filter(Boolean).join(' · ');
-                      return (
-                        <option key={v.id} value={v.id}>
-                          {v.Placa || v.Title}{proy ? ` — ${proy}` : ''}
-                        </option>
-                      );
-                    })}
-                  </select>
-                  {regCargandoEstado && <p style={{ margin: '8px 0 0', fontSize: '0.82rem', color: '#94a3b8' }}>Verificando registros de hoy...</p>}
-                </div>
-
-                <p style={{ fontSize: '0.88rem', fontWeight: 600, color: '#666', textAlign: 'center', margin: '20px 0 14px' }}>¿Qué deseas registrar?</p>
                 <div className={styles.regGrid}>
                   {REG_CARDS.map(card => {
-                    const completado  = card.checkKey && regEstado[card.checkKey];
-                    const desactivado = card.id !== 'historial' && (!regVehiculo || regCargandoEstado);
+                    const { tieneInicio, tieneCierre } = regEstado;
+                    const completado = card.checkKey && regEstado[card.checkKey];
+
+                    let desactivado = false;
+                    let razonBloqueo = '';
+                    if (regCargandoEstado) {
+                      desactivado  = card.id !== 'historial';
+                      razonBloqueo = 'Cargando estado...';
+                    } else if (card.id === 'inicio') {
+                      desactivado  = tieneInicio;
+                      razonBloqueo = 'Ya registrado hoy';
+                    } else if (card.id === 'cierre') {
+                      if (!tieneInicio) { desactivado = true; razonBloqueo = 'Registra el Km Inicial primero'; }
+                      else if (tieneCierre) { desactivado = true; razonBloqueo = 'Ya registrado hoy'; }
+                    } else if (card.id === 'combustible') {
+                      if (!tieneInicio) { desactivado = true; razonBloqueo = 'Registra el Km Inicial primero'; }
+                    }
+
                     return (
                       <button
                         key={card.id}
@@ -1528,13 +1782,13 @@ const AdminDashboard = ({ usuario, onLogout }) => {
                         }}
                         onClick={() => !desactivado && setRegVistaActiva(card.id)}
                         disabled={desactivado}
-                        title={desactivado ? 'Selecciona un vehículo primero' : ''}
+                        title={razonBloqueo}
                       >
                         <span style={{ fontSize: '2.2rem', lineHeight: 1 }}>{card.icon}</span>
                         <span style={{ fontSize: '0.95rem', fontWeight: 700 }}>{card.label}</span>
                         <span style={{ fontSize: '0.72rem', opacity: 0.75, lineHeight: 1.4 }}>{card.desc}</span>
-                        {completado  && <span className={styles.regCheckBadge}>✓ Registrado hoy</span>}
-                        {desactivado && card.id !== 'historial' && <span className={styles.regLockBadge}>🔒 Elige placa</span>}
+                        {completado   && <span className={styles.regCheckBadge}>✓ Registrado hoy</span>}
+                        {desactivado  && <span className={styles.regLockBadge}>🔒 {razonBloqueo}</span>}
                       </button>
                     );
                   })}
@@ -1546,6 +1800,18 @@ const AdminDashboard = ({ usuario, onLogout }) => {
 
       </div>
     </div>
+
+    {regSolicitudOpen && (
+      <SolicitudModal
+        usuario={{ ...usuario, Proyecto: regProyecto || proyectosSup[0] || usuario.Proyecto }}
+        vehiculos={regVehiculos}
+        vehiculoSeleccionado={regVehiculo}
+        kmInicio={regEstado.registro?.Km_inicio ?? null}
+        hoy={hoyISO()}
+        onClose={() => setRegSolicitudOpen(false)}
+        activos={presupuestosActivos(computeSaldos(regMisSolicitudes))}
+      />
+    )}
 
     {confirm && (
       <ConfirmModal
@@ -1562,10 +1828,11 @@ const AdminDashboard = ({ usuario, onLogout }) => {
       <RegistroDetalleModal
         r={detalle}
         usuario={usuario}
-        onClose={() => setDetalle(null)}
+        onClose={() => { setDetalle(null); setDetalleAutoObs(false); }}
         onCheck={handleCheck}
         checkeando={checkeando}
         onSaveObs={handleSaveObs}
+        autoEditObs={detalleAutoObs}
       />
     )}
     </>

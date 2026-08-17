@@ -1,0 +1,737 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{parskip}
+
+\geometry{margin=2cm, top=2.8cm, bottom=2.5cm, left=2.2cm, right=2.2cm}
+\graphicspath{{./images/}{../dist/}}
+
+% ── Colores ────────────────────────────────────────────────────────────────────
+\definecolor{atcblue}{RGB}{26,58,107}
+\definecolor{atcbluelight}{RGB}{59,130,246}
+\definecolor{atcgreen}{RGB}{21,128,61}
+\definecolor{atcorange}{RGB}{249,115,22}
+\definecolor{atcyellow}{RGB}{133,77,14}
+\definecolor{atcred}{RGB}{185,28,28}
+\definecolor{bgblue}{RGB}{239,246,255}
+\definecolor{bggreen}{RGB}{240,253,244}
+\definecolor{bgyellow}{RGB}{254,249,195}
+\definecolor{bgred}{RGB}{254,226,226}
+\definecolor{bggray}{RGB}{248,250,252}
+\definecolor{textgray}{RGB}{100,116,139}
+
+% ── tcolorbox ─────────────────────────────────────────────────────────────────
+\tcbuselibrary{skins,breakable}
+
+\newtcolorbox{quickstart}{
+  enhanced, breakable,
+  colback=bgblue, colframe=atcblue,
+  boxrule=1.5pt, arc=6pt,
+  left=10pt, right=10pt, top=8pt, bottom=8pt,
+  fonttitle=\bfseries\large\color{white},
+  title={\raisebox{-1pt}{$\triangleright$}~Rutina diaria recomendada},
+  attach boxed title to top left={yshift=-2mm, xshift=6mm},
+  boxed title style={colback=atcblue, arc=4pt, boxrule=0pt},
+}
+
+\newtcolorbox{tipbox}{
+  enhanced,
+  colback=bggreen, colframe=atcgreen!60,
+  boxrule=0.8pt, arc=4pt,
+  left=8pt, right=8pt, top=5pt, bottom=5pt,
+  fontupper=\small,
+  before upper={\textcolor{atcgreen}{\textbf{Consejo:}}\enskip},
+}
+
+\newtcolorbox{warnbox}{
+  enhanced,
+  colback=bgyellow, colframe=atcyellow!70,
+  boxrule=0.8pt, arc=4pt,
+  left=8pt, right=8pt, top=5pt, bottom=5pt,
+  fontupper=\small,
+  before upper={\textcolor{atcyellow}{\textbf{Atenci\'on:}}\enskip},
+}
+
+\newtcolorbox{infobox}{
+  enhanced,
+  colback=bgblue, colframe=atcbluelight!70,
+  boxrule=0.8pt, arc=4pt,
+  left=8pt, right=8pt, top=5pt, bottom=5pt,
+  fontupper=\small,
+  before upper={\textcolor{atcblue}{\textbf{Nota:}}\enskip},
+}
+
+% ── Formato de secciones ───────────────────────────────────────────────────────
+\titleformat{\section}
+  {\color{atcblue}\large\bfseries\sffamily}
+  {\colorbox{atcblue}{\color{white}\,\thesection\,}}{0.7em}{}
+  [\vspace{1pt}\color{atcblue!30}\hrule\vspace{2pt}]
+
+\titleformat{\subsection}
+  {\color{atcblue}\normalsize\bfseries\sffamily}
+  {\thesubsection.}{0.5em}{}
+
+\titleformat{\subsubsection}
+  {\color{atcblue!80}\normalsize\bfseries\sffamily\itshape}
+  {}{0pt}{}
+
+\titlespacing{\section}{0pt}{18pt}{6pt}
+\titlespacing{\subsection}{0pt}{10pt}{4pt}
+\titlespacing{\subsubsection}{0pt}{8pt}{3pt}
+
+% ── Encabezado y pie ───────────────────────────────────────────────────────────
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{atcblue}\sffamily\textbf{ATC M\'ovil} \textcolor{textgray}{— Manual de Supervisor}}
+\fancyhead[R]{\small\color{textgray}\sffamily Panel de Supervisi\'on de Flota}
+\fancyfoot[C]{\small\color{textgray}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\color{atcblue!30}\hrule width\headwidth height\headrulewidth}
+
+% ── Hyperref ───────────────────────────────────────────────────────────────────
+\hypersetup{
+  colorlinks=true,
+  linkcolor=atcblue,
+  urlcolor=atcbluelight,
+  pdfauthor={ATC / STP Ingeniería},
+  pdftitle={Manual de Supervisor — ATC Móvil},
+  pdfsubject={Panel de Supervisión de Flota},
+}
+
+% ── Comandos de UI ─────────────────────────────────────────────────────────────
+\newcommand{\btn}[1]{%
+  \,\fcolorbox{atcblue!50}{bgblue}{\small\sffamily\textbf{#1}}\,%
+}
+\newcommand{\campo}[1]{\textit{\textbf{#1}}}
+\newcommand{\ui}[1]{\textbf{#1}}
+\newcommand{\tab}[1]{\fcolorbox{atcblue!30}{bgblue}{\small\sffamily\textbf{#1}}}
+\newcommand{\badge}[2][atcblue]{%
+  \fcolorbox{#1!50}{#1!10}{\scriptsize\sffamily\textbf{\textcolor{#1}{#2}}}%
+}
+\newcommand{\badgered}[1]{\badge[atcred]{#1}}
+\newcommand{\badgegreen}[1]{\badge[atcgreen]{#1}}
+\newcommand{\badgeyellow}[1]{\badge[atcyellow]{#1}}
+
+% ──────────────────────────────────────────────────────────────────────────────
+\begin{document}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  PORTADA
+% ═══════════════════════════════════════════════════════════════════════════════
+\begin{titlepage}
+  \pagestyle{empty}
+  \centering
+  \vspace*{1.8cm}
+
+  \includegraphics[width=6cm]{ATC_LOGO_supervisor.png}\\[1.8cm]
+
+  {\fontsize{32}{38}\selectfont\bfseries\sffamily\color{atcblue} Manual de Supervisor}\\[0.5cm]
+  {\Large\sffamily\color{textgray} Panel de Supervisi\'on de Flota y Combustible}\\[0.3cm]
+  {\large\sffamily ATC M\'ovil}\\[0.4cm]
+  {\normalsize\sffamily\color{atcbluelight}
+    \href{http://km.atcmovil.com/}{km.atcmovil.com}}\\[3cm]
+
+  \begin{tcolorbox}[
+    colback=bggray, colframe=atcblue!20,
+    width=0.62\textwidth, arc=6pt, boxrule=0.8pt,
+    left=14pt, right=14pt, top=10pt, bottom=10pt,
+  ]
+    \centering
+    {\small\sffamily\color{textgray}
+      Para supervisores de flota y responsables de proyecto\\[4pt]
+      \textbf{\color{atcblue}Versi\'on 2}\enskip|\enskip\today\\[4pt]
+      ATC / STP Ingenier\'ia — Documento de uso interno
+    }
+  \end{tcolorbox}
+\end{titlepage}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  ÍNDICE
+% ═══════════════════════════════════════════════════════════════════════════════
+\tableofcontents
+\newpage
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  ANTES DE EMPEZAR
+% ═══════════════════════════════════════════════════════════════════════════════
+\section*{Antes de empezar}
+\addcontentsline{toc}{section}{Antes de empezar}
+
+Este manual explica cada función del panel de supervisor.
+Ve directo a la sección que necesitas; no es necesario leerlo de principio a fin.
+
+\begin{quickstart}
+\begin{enumerate}[leftmargin=*, itemsep=6pt, topsep=4pt]
+  \item \textbf{Revisa los KPIs} al abrir el sistema: registros del día, sin verificar, km y gasto.
+  \item \textbf{Atiende las solicitudes de presupuesto} pendientes antes de que pasen el día.
+  \item \textbf{Verifica los registros del día}: abre cada uno, revisa los datos y las fotos,
+        agrega una observación si algo no cuadra, y márcalo como verificado.
+  \item \textbf{Consulta el historial o las gráficas} cuando necesites analizar un período.
+\end{enumerate}
+\vspace{2pt}
+{\small\color{textgray}
+  Todo lo que ves está filtrado por tu proyecto asignado. No verás registros de otros proyectos.
+}
+\end{quickstart}
+
+\begin{warnbox}
+  Para volver a la pantalla anterior, usa siempre el botón \btn{← Volver al panel} de la barra superior.
+  \textbf{No uses el botón «Atrás» del navegador}: puede cerrar la sesión o dejar la pantalla en blanco.
+\end{warnbox}
+
+\newpage
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  1. ACCESO
+% ═══════════════════════════════════════════════════════════════════════════════
+\section{Acceso al sistema}
+
+Abre la aplicación en el navegador ingresando a:
+
+\begin{center}
+  {\large\bfseries\sffamily\color{atcblue}
+    \href{http://km.atcmovil.com/}{http://km.atcmovil.com/}}
+\end{center}
+
+La pantalla de inicio es la misma que la del conductor, pero debes activar el modo supervisor
+antes de ingresar.
+
+\begin{enumerate}[leftmargin=*, itemsep=5pt]
+  \item Localiza el interruptor \ui{Conductor / Supervisor} en la parte central de la pantalla.
+  \item Deslízalo hacia \textbf{Supervisor}. El logo y el título de la página cambiarán.
+  \item Escribe tu \campo{Correo empresarial} y tu \campo{PIN} (tu número de DNI).
+  \item Pulsa \btn{Ingresar como Supervisor}.
+\end{enumerate}
+
+\begin{center}
+  \includegraphics[width=0.52\textwidth]{s01-login-supervisor.png}
+\end{center}
+
+\begin{warnbox}
+  Si intentas ingresar sin activar el modo Supervisor, el sistema buscará tu usuario en la lista
+  de conductores y el login fallará. Asegúrate de que el interruptor esté en \textbf{Supervisor}
+  antes de pulsar el botón.
+\end{warnbox}
+
+\begin{infobox}
+  El sistema carga automáticamente solo los registros, conductores y vehículos de tu proyecto.
+  Si supervisas más de un proyecto, se mostrarán todos los que tengas asignados.
+\end{infobox}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  2. VISIÓN GENERAL DEL PANEL
+% ═══════════════════════════════════════════════════════════════════════════════
+\section{Visión general del panel}
+
+Al ingresar llegarás al panel de supervisor. La estructura principal tiene tres pestañas:
+
+\vspace{6pt}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+  \toprule
+  \textbf{Pestaña} & \textbf{Para qué sirve} \\
+  \midrule
+  \tab{🏠 Dashboard}  & Actividad del día, KPIs, conductores, vehículos y solicitudes pendientes. \\
+  \tab{📋 Historial}  & Registros históricos con filtros, exportación PDF y gráficas de análisis. \\
+  \tab{✏️ Registro}   & Registrar Km o combustible directamente en nombre de un conductor. \\
+  \bottomrule
+\end{tabularx}
+\renewcommand{\arraystretch}{1}
+
+\vspace{6pt}
+En la barra superior verás el logo, el nombre de tu proyecto y tu nombre. El botón \btn{Salir}
+cierra la sesión de forma segura.
+
+\begin{center}
+  \includegraphics[width=0.88\textwidth]{s02-panel-general.png}
+\end{center}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  3. DASHBOARD
+% ═══════════════════════════════════════════════════════════════════════════════
+\section{Dashboard}
+
+\subsection{Indicadores clave (KPIs)}
+
+En la parte superior del Dashboard hay cuatro tarjetas que resumen el estado del día:
+
+\vspace{4pt}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+  \toprule
+  \textbf{Indicador} & \textbf{Qué mide} \\
+  \midrule
+  \textbf{Registros hoy}  & Total de registros (km o combustible) ingresados en el día actual. \\
+  \textbf{Sin verificar}  & Registros que aún no tienen el check del supervisor. \\
+  \textbf{Km hoy}         & Kilómetros recorridos en total por toda la flota en el día. \\
+  \textbf{Gasto mes}      & Costo acumulado de combustible (S/) en el mes en curso. \\
+  \bottomrule
+\end{tabularx}
+\renewcommand{\arraystretch}{1}
+
+\begin{center}
+  \includegraphics[width=0.88\textwidth]{s03-kpis.png}
+\end{center}
+
+\begin{tipbox}
+  Si \textbf{Sin verificar} tiene un número alto al final del día, hay registros del día
+  que aún necesitan tu revisión. Procura dejarlo en cero antes de cerrar la jornada.
+\end{tipbox}
+
+\subsection{Sub-pestañas del Dashboard}
+
+Debajo de los KPIs hay tres sub-pestañas:
+
+\vspace{4pt}
+\renewcommand{\arraystretch}{1.4}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+  \tab{📅 Actividad hoy} & Registros del día actual + solicitudes de presupuesto pendientes. \\
+  \tab{👤 Conductores}   & Listado completo de conductores del proyecto. \\
+  \tab{🚗 Vehículos}     & Listado de vehículos con estado y kilometraje actual. \\
+\end{tabularx}
+\renewcommand{\arraystretch}{1}
+
+% ─── 3.3 Actividad hoy ────────────────────────────────────────────────────────
+\subsection{Actividad hoy}
+
+Esta es la vista que usarás más a diario. Muestra los registros ingresados hoy por todos
+los conductores de tu proyecto.
+
+\begin{center}
+  \includegraphics[width=0.88\textwidth]{s04-actividad-hoy.png}
+\end{center}
+
+Puedes filtrar por \campo{Proyecto} y \campo{Conductor} si tienes múltiples proyectos o
+muchos conductores activos. El contador en la esquina indica cuántos registros cumple el filtro.
+
+Cada fila muestra de un vistazo: fecha, conductor, vehículo, proyecto y los registros del día
+(Km inicio, Km fin, recorrido, recarga de combustible y observaciones). La última columna
+es el \textbf{Check} de verificación.
+
+% ─── 3.4 Verificar un registro ────────────────────────────────────────────────
+\subsection{Verificar un registro y agregar observaciones}
+
+Este es el flujo más importante del supervisor. Sigue estos pasos para cada registro:
+
+\begin{enumerate}[leftmargin=*, itemsep=6pt]
+  \item \textbf{Abre el detalle}: pulsa sobre cualquier fila de la lista.
+        Se abrirá un panel lateral con toda la información del registro.
+
+  \begin{center}
+    \includegraphics[width=0.70\textwidth]{s05-detalle-registro.png}
+  \end{center}
+
+  \item \textbf{Revisa los datos}:
+  \begin{itemize}[leftmargin=1.5em, itemsep=3pt]
+    \item Km inicio y Km final — verifica que el recorrido sea coherente.
+    \item Si hubo recarga: galones y costo — compáralos con el recibo adjunto.
+    \item Lee la observación del conductor si la hay.
+    \item Si hay foto de recibo o tablero, pulsa \ui{Ver →} para abrirla.
+  \end{itemize}
+
+  \item \textbf{Agrega una observación} (si es necesario):
+  \begin{itemize}[leftmargin=1.5em, itemsep=3pt]
+    \item Pulsa \btn{+ Agregar} (o \btn{Editar} si ya hay texto).
+    \item Escribe tu observación en el campo de texto.
+    \item Pulsa \btn{Guardar}. El conductor verá este mensaje en su panel.
+  \end{itemize}
+
+  \begin{center}
+    \includegraphics[width=0.70\textwidth]{s06-obs-supervisor.png}
+  \end{center}
+
+  \item \textbf{Verifica el registro}: pulsa \btn{✓ Verificar registro}.
+        El registro quedará marcado como \badgegreen{✓ Verificado} y aparecerá
+        resaltado en la lista.
+
+  \item Si necesitas quitar la verificación, abre nuevamente el detalle
+        y pulsa \btn{Quitar verificación}.
+\end{enumerate}
+
+\begin{infobox}
+  También puedes verificar directamente desde la lista sin abrir el detalle:
+  pulsa el botón \btn{Check} en la columna de la derecha de cada fila.
+  Aparecerá una confirmación antes de aplicar el cambio.
+\end{infobox}
+
+\begin{warnbox}
+  Solo pueden verificarse registros que tengan \textbf{Km inicio y Km final} registrados.
+  Si falta alguno, el botón de verificación no estará disponible.
+\end{warnbox}
+
+% ─── 3.5 Solicitudes de presupuesto ───────────────────────────────────────────
+\subsection{Solicitudes de presupuesto pendientes}
+
+Si hay solicitudes de fondo pendientes de conductores, aparecerán en una tabla destacada
+en naranja \textbf{por encima} de la lista de registros diarios en \tab{📅 Actividad hoy}.
+
+\begin{center}
+  \includegraphics[width=0.88\textwidth]{s07-solicitudes.png}
+\end{center}
+
+Cada fila muestra: conductor, placa, monto solicitado y estado actual.
+
+\begin{itemize}[leftmargin=*, itemsep=5pt]
+  \item Pulsa \btn{Aprobar} para aprobar la solicitud. Quedará en estado \badgeyellow{En espera}
+        mientras se gestiona el desembolso.
+  \item Pulsa \btn{Rechazar} para rechazarla. El conductor verá el estado actualizado.
+\end{itemize}
+
+\begin{tipbox}
+  Atiende las solicitudes de presupuesto al inicio o durante el día para que los conductores
+  no queden sin fondos para continuar la operación.
+\end{tipbox}
+
+% ─── 3.6 Conductores ──────────────────────────────────────────────────────────
+\subsection{Conductores}
+
+La sub-pestaña \tab{👤 Conductores} muestra la nómina del proyecto con estos datos:
+
+\vspace{4pt}
+\renewcommand{\arraystretch}{1.4}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+  \textbf{Nombre}   & Nombre completo del conductor. \\
+  \textbf{DNI}      & Número de documento de identidad. \\
+  \textbf{Correo}   & Correo empresarial registrado en el sistema. \\
+  \textbf{Cargo}    & \badgegreen{Conductor} · \badgeyellow{Supervisor} · \badgered{Mantenimiento} \\
+  \textbf{Proyecto} & Proyecto al que está asignado. \\
+\end{tabularx}
+\renewcommand{\arraystretch}{1}
+
+\begin{center}
+  \includegraphics[width=0.88\textwidth]{s08-conductores.png}
+\end{center}
+
+% ─── 3.7 Vehículos ────────────────────────────────────────────────────────────
+\subsection{Vehículos}
+
+La sub-pestaña \tab{🚗 Vehículos} muestra el inventario del proyecto:
+
+\vspace{4pt}
+\renewcommand{\arraystretch}{1.4}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+  \textbf{Placa}       & Identificador del vehículo. \\
+  \textbf{Modelo}      & Descripción del modelo. \\
+  \textbf{Estado}      & \badgegreen{Disponible} · \badgeyellow{En mantenimiento} · \badgered{Fuera de servicio} \\
+  \textbf{Proyecto / Subproyecto} & Proyecto al que pertenece. \\
+  \textbf{Km actual}   & Último kilometraje registrado en el sistema. \\
+\end{tabularx}
+\renewcommand{\arraystretch}{1}
+
+\begin{center}
+  \includegraphics[width=0.88\textwidth]{s09-vehiculos.png}
+\end{center}
+
+\begin{infobox}
+  El estado del vehículo lo gestiona el personal de mantenimiento desde su propio panel.
+  Si necesitas cambiar el estado, coordina con ellos o con el administrador del sistema.
+\end{infobox}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  4. HISTORIAL
+% ═══════════════════════════════════════════════════════════════════════════════
+\section{Historial}
+
+Pulsa la pestaña \tab{📋 Historial} para acceder al historial completo de registros
+de tu proyecto. Aquí puedes buscar cualquier registro pasado, exportarlo a PDF
+y analizar tendencias con las gráficas.
+
+\subsection{Lista y filtros}
+
+\begin{center}
+  \includegraphics[width=0.88\textwidth]{s10-historial-lista.png}
+\end{center}
+
+\subsubsection*{Presets de tiempo rápidos}
+
+En la parte superior hay atajos para filtrar por período de un solo clic:
+
+\vspace{4pt}
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+  \btn{Hoy}   & \btn{Ayer} & \btn{Semana} \quad \btn{Mes} \quad \btn{Todo} \\
+\end{tabularx}
+\vspace{4pt}
+
+\subsubsection*{Filtros personalizados}
+
+Debajo de los presets puedes ajustar manualmente:
+
+\begin{itemize}[leftmargin=*, itemsep=4pt]
+  \item \campo{Desde} y \campo{Hasta}: rango de fechas exacto.
+  \item \campo{Proyecto}: filtra por un proyecto específico (si tienes varios asignados).
+  \item \campo{Conductor}: muestra solo los registros de un conductor.
+\end{itemize}
+
+El contador de registros se actualiza en tiempo real mientras cambias los filtros.
+
+\subsubsection*{Tabla de resultados}
+
+La tabla muestra todas las columnas relevantes: Fecha, Conductor, Vehículo, Proyecto,
+Km Ini, Km Fin, Recorrido, Galones, Costo, Observación del conductor,
+Observación del supervisor y estado de verificación (Check).
+
+Pulsa cualquier fila para abrir el panel de detalle y verificar o agregar observaciones,
+exactamente igual que en el Dashboard.
+
+\subsection{Exportar a PDF}
+
+Cuando los filtros están aplicados y hay registros en pantalla, aparece el botón \btn{⬇ PDF}
+junto al contador.
+
+\begin{enumerate}[leftmargin=*, itemsep=4pt]
+  \item Aplica los filtros que necesites (período, conductor, proyecto).
+  \item Pulsa \btn{⬇ PDF}.
+  \item El archivo se descarga automáticamente con el nombre
+        \texttt{historial\_PROYECTO\_FECHA.pdf}.
+\end{enumerate}
+
+\begin{center}
+  \includegraphics[width=0.75\textwidth]{s11-export-pdf.png}
+\end{center}
+
+\begin{tipbox}
+  El PDF incluye un encabezado con tu nombre, el proyecto, el período y la fecha de generación.
+  Úsalo para reportes de auditoría o para enviar resúmenes a la gerencia.
+\end{tipbox}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  5. GRÁFICAS
+% ═══════════════════════════════════════════════════════════════════════════════
+\section{Gráficas}
+
+Dentro de la pestaña \tab{📋 Historial}, pulsa la sub-pestaña \tab{📊 Gráficas} para
+acceder al análisis visual. Las gráficas respetan los filtros globales de fecha,
+proyecto y vehículo que configures en la parte superior.
+
+\subsection{Filtros de las gráficas}
+
+Antes de analizar, ajusta:
+
+\begin{itemize}[leftmargin=*, itemsep=4pt]
+  \item \campo{Desde} y \campo{Hasta}: período a analizar.
+  \item \campo{Proyecto}: filtra por proyecto si supervisas varios.
+  \item \campo{Vehículo}: selector múltiple — puedes elegir uno, varios o todos.
+        Al cambiar la fecha o el proyecto, el filtro de vehículos se reinicia.
+\end{itemize}
+
+\begin{center}
+  \includegraphics[width=0.88\textwidth]{s12-graficas-filtros.png}
+\end{center}
+
+Luego elige la sub-pestaña de análisis: \tab{📏 Km Diario} · \tab{⛽ Combustible} · \tab{👤 Por Conductor}.
+
+% ─── 5.2 Km Diario ────────────────────────────────────────────────────────────
+\subsection{Km Diario}
+
+\begin{center}
+  \includegraphics[width=0.88\textwidth]{s13-graficas-km.png}
+\end{center}
+
+\subsubsection*{Km recorridos por día}
+
+Barras azules que muestran el total de kilómetros de toda la flota (o del vehículo
+filtrado) por cada día del período.
+
+\textbf{Cómo usarla:}
+\begin{itemize}[leftmargin=*, itemsep=3pt]
+  \item Un día sin barra indica que no hubo registros completos (falta Km Final o Km Inicial).
+  \item Barras muy bajas en días laborables pueden señalar conductores que no registraron.
+  \item Barras inusualmente altas pueden indicar un km final con error de tipeo.
+\end{itemize}
+
+\subsubsection*{Promedio de km por día de semana}
+
+Aparece cuando el período es mayor a un día. Muestra el promedio histórico de km
+por cada día de la semana (L, M, X, J, V, S, D).
+
+\textbf{Cómo usarla:}
+\begin{itemize}[leftmargin=*, itemsep=3pt]
+  \item Detecta patrones: si los viernes siempre tienen menos km, puede ser normal o indicar
+        una conducta de registros incompletos al final de semana.
+  \item Compara el promedio de un día con su barra en la gráfica de km diario para ver
+        si el período seleccionado está por encima o por debajo del histórico.
+\end{itemize}
+
+% ─── 5.3 Combustible ──────────────────────────────────────────────────────────
+\subsection{Combustible}
+
+\begin{center}
+  \includegraphics[width=0.88\textwidth]{s14-graficas-combustible.png}
+\end{center}
+
+\subsubsection*{Galones cargados por día}
+
+Barras verdes que muestran el total de galones recargados por día en la flota.
+
+\textbf{Cómo usarla:}
+\begin{itemize}[leftmargin=*, itemsep=3pt]
+  \item Días con recargas muy altas respecto al promedio merecen revisión del recibo.
+  \item Si hay muchos días sin barra, los conductores podrían no estar registrando las recargas.
+\end{itemize}
+
+\subsubsection*{Gasto de km específico (gal/km)}
+
+Muestra cuántos galones consume cada vehículo por kilómetro recorrido, calculado
+entre recargas consecutivas. Cada vehículo tiene su propia línea de color, más una
+\textbf{línea de tendencia} punteada.
+
+\textbf{Cómo usarla:}
+\begin{itemize}[leftmargin=*, itemsep=3pt]
+  \item Un valor de gal/km que sube con el tiempo indica mayor consumo: puede señalar
+        desgaste mecánico o necesidad de mantenimiento.
+  \item Si la línea de un vehículo es consistentemente más alta que las demás,
+        ese vehículo consume más por km — evalúa su estado.
+  \item Un pico aislado puede ser un dato mal ingresado (km de recarga incorrecto).
+\end{itemize}
+
+\subsubsection*{Precio por kilómetro (S/km)}
+
+Similar al anterior, pero muestra el costo en soles por kilómetro recorrido.
+
+\textbf{Cómo usarla:}
+\begin{itemize}[leftmargin=*, itemsep=3pt]
+  \item Útil para calcular el costo operativo real por vehículo.
+  \item Si el precio/km sube en todos los vehículos al mismo tiempo, es probable
+        un incremento del precio del combustible en la grifo.
+  \item Si sube solo en un vehículo, revisa sus registros de costo y galones.
+\end{itemize}
+
+% ─── 5.4 Por Conductor ────────────────────────────────────────────────────────
+\subsection{Por Conductor}
+
+\begin{center}
+  \includegraphics[width=0.88\textwidth]{s15-graficas-conductor.png}
+\end{center}
+
+Esta vista combina una tabla de resumen con una gráfica por conductor:
+
+\subsubsection*{Tabla de resumen}
+
+Muestra para cada conductor: km total en el período, días activos y promedio de km por día.
+Ordenada de mayor a menor km total.
+
+\textbf{Cómo usarla:}
+\begin{itemize}[leftmargin=*, itemsep=3pt]
+  \item Conductores con muchos km totales pero pocos días activos pueden tener
+        registros faltantes en algunos días.
+  \item Un promedio muy por encima del resto puede indicar un dato de km con error.
+\end{itemize}
+
+\subsubsection*{Gráfica de km por conductor}
+
+Si el período es de más de un día, se muestra una gráfica de líneas con cada conductor
+en un color diferente. Si es un único día, aparece una barra por conductor.
+
+\begin{itemize}[leftmargin=*, itemsep=3pt]
+  \item Puedes \textbf{excluir conductores} del gráfico pulsando su nombre en la leyenda
+        (útil si uno distorsiona la escala por tener un km muy alto o un dato erróneo).
+  \item Filtra por proyecto si deseas comparar solo un grupo de conductores.
+\end{itemize}
+
+\begin{tipbox}
+  Para detectar un registro con error, combina la vista \tab{👤 Por Conductor} con los filtros
+  de vehículo. Si un conductor tiene un día con km muy alto, ve al \tab{📋 Historial},
+  filtra por ese conductor y esa fecha, y abre el detalle del registro para revisarlo.
+\end{tipbox}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  6. REGISTRAR EN NOMBRE DE UN CONDUCTOR
+% ═══════════════════════════════════════════════════════════════════════════════
+\section{Registrar en nombre de un conductor}
+
+La pestaña \tab{✏️ Registro} te permite ingresar Km Inicial, Km Final o una recarga de
+combustible directamente en nombre de un conductor. Úsala cuando un conductor no pueda
+acceder al sistema por falta de señal, olvido u otro problema operativo.
+
+\begin{enumerate}[leftmargin=*, itemsep=6pt]
+  \item Abre la pestaña \tab{✏️ Registro}.
+  \item Selecciona el \campo{Conductor} en el primer selector.
+  \item Selecciona el \campo{Vehículo} (la lista se filtra por el proyecto del conductor).
+  \item El sistema mostrará el estado del día del conductor: qué registros ya tiene y cuáles faltan.
+
+  \begin{center}
+    \includegraphics[width=0.75\textwidth]{s16-registro-tab.png}
+  \end{center}
+
+  \item Pulsa la tarjeta del registro que necesitas completar:
+        \ui{🌅 Km Inicial}, \ui{🌆 Km Final}, \ui{⛽ Combustible} o \ui{📋 Historial}.
+  \item Completa el formulario igual que lo haría el conductor y pulsa \btn{Guardar registro}.
+  \item Pulsa \btn{← Volver al panel} para regresar. Los cambios quedarán guardados con el
+        nombre del conductor, no con el tuyo.
+\end{enumerate}
+
+\begin{center}
+  \includegraphics[width=0.75\textwidth]{s17-registro-form.png}
+\end{center}
+
+\begin{warnbox}
+  El registro queda a nombre del conductor seleccionado, como si él lo hubiera ingresado.
+  Úsalo solo cuando sea estrictamente necesario y coordina con el conductor para que
+  confirme los datos.
+\end{warnbox}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  7. PROBLEMAS FRECUENTES
+% ═══════════════════════════════════════════════════════════════════════════════
+\section{Problemas frecuentes}
+
+\begin{description}[leftmargin=0pt, itemsep=10pt, style=nextline]
+
+  \item[\normalfont\textbf{Inicié sesión pero no veo registros de mis conductores}]
+    Verifica que hayas ingresado en modo \textbf{Supervisor} (interruptor en la pantalla de login).
+    Si el modo es correcto, puede ser que tu usuario no tenga proyectos asignados en el sistema.
+    Contacta al administrador.
+
+  \item[\normalfont\textbf{No aparece el botón de verificar en un registro}]
+    El botón solo está disponible cuando el registro tiene \textbf{Km Inicial y Km Final}.
+    Si falta alguno, primero debe ser completado por el conductor o desde la pestaña \tab{✏️ Registro}.
+
+  \item[\normalfont\textbf{No veo el vehículo de un conductor en la pestaña Registro}]
+    La lista de vehículos se filtra por proyecto. Si el vehículo no aparece,
+    puede estar asignado a un proyecto diferente. Revisa la asignación en el sistema.
+
+  \item[\normalfont\textbf{Las gráficas aparecen vacías}]
+    Verifica que el período seleccionado tenga datos. Si acabas de ingresar al sistema,
+    espera a que los conductores registren su actividad. Recuerda que las gráficas de
+    combustible solo se generan si hay recargas en el período.
+
+  \item[\normalfont\textbf{El PDF descargado aparece vacío o con pocas filas}]
+    El PDF exporta exactamente los registros que coinciden con los filtros activos en ese momento.
+    Revisa el período y los filtros de conductor/proyecto antes de exportar.
+
+  \item[\normalfont\textbf{Un conductor dice que sus datos no se guardaron}]
+    Verifica en el Dashboard o Historial si el registro aparece. Si no está,
+    puede haber sido un problema de conexión del conductor. Usa la pestaña \tab{✏️ Registro}
+    para ingresar los datos manualmente coordinando con él.
+
+\end{description}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  8. SOPORTE
+% ═══════════════════════════════════════════════════════════════════════════════
+\section{Soporte}
+
+Si tienes un problema que no está cubierto en este manual, contacta al equipo técnico
+de STP Ingeniería.
+
+\vspace{10pt}
+\renewcommand{\arraystretch}{1.8}
+\begin{tabular}{@{}ll@{}}
+  \textbf{Correo:}    & \underline{\hspace{7cm}} \\
+  \textbf{Teléfono:}  & \underline{\hspace{7cm}} \\
+  \textbf{Horario:}   & \underline{\hspace{7cm}} \\
+\end{tabular}
+\renewcommand{\arraystretch}{1}
+
+\end{document}

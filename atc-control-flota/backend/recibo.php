@@ -41,26 +41,7 @@ if (!$binary) {
 }
 
 // ── Token Graph API ─────────────────────────────────────────────────────────
-$ch = curl_init("https://login.microsoftonline.com/" . TENANT_ID . "/oauth2/v2.0/token");
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_POST           => true,
-    CURLOPT_POSTFIELDS     => http_build_query([
-        'grant_type'    => 'client_credentials',
-        'client_id'     => CLIENT_ID,
-        'client_secret' => CLIENT_SECRET,
-        'scope'         => 'https://graph.microsoft.com/.default',
-    ]),
-]);
-$tokenData = json_decode(curl_exec($ch), true);
-curl_close($ch);
-
-if (!isset($tokenData['access_token'])) {
-    echo json_encode(['success' => false, 'error' => 'Error al autenticar', 'detalle' => $tokenData]);
-    exit;
-}
-
-$token = $tokenData['access_token'];
+$token = getAccessToken();
 
 // ── Subcarpetas Mes_Año / Conductor / Placa ────────────────────────────────
 $meses = ['','Enero','Febrero','Marzo','Abril','Mayo','Junio',
@@ -72,6 +53,7 @@ $placa      = preg_replace('/[^a-zA-Z0-9-]/', '', $input['placa'] ?? 'Sin_Placa'
 $subcarpeta = match($campo) {
     'Km_inicial_Foto' => 'km_inicial',
     'Km_final_Foto'   => 'km_final',
+    'Foto_Devolucion' => 'devolucion',
     default           => 'recibo',
 };
 $carpeta = "Recibos/{$mes}_{$anio}/{$conductor}/{$placa}/{$subcarpeta}";
@@ -117,19 +99,7 @@ if ($fileUrl) {
     $patchUrl = "https://graph.microsoft.com/v1.0/sites/" . SITE_ID
         . "/lists/" . LIST_KILOMETRAJE
         . "/items/" . (int)$itemId . "/fields";
-
-    $ch = curl_init($patchUrl);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CUSTOMREQUEST  => 'PATCH',
-        CURLOPT_POSTFIELDS     => json_encode([$campo => $fileUrl]),
-        CURLOPT_HTTPHEADER     => [
-            "Authorization: Bearer $token",
-            "Content-Type: application/json",
-        ],
-    ]);
-    curl_exec($ch);
-    curl_close($ch);
+    graphRequest('PATCH', $patchUrl, [$campo => $fileUrl]);
 }
 
 echo json_encode(['success' => true, 'url' => $fileUrl]);

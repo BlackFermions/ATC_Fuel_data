@@ -15,6 +15,9 @@ $placa      = trim($input['placa']       ?? '');
 $conductor  = trim($input['conductor']   ?? '');
 $idConductor= trim($input['idConductor'] ?? '');
 $proyecto   = trim($input['proyecto']    ?? '');
+$kmInicio      = isset($input['kmInicio'])     && is_numeric($input['kmInicio'])     ? intval($input['kmInicio'])     : null;
+$kmSolicitud   = isset($input['kmSolicitud'])  && is_numeric($input['kmSolicitud'])  ? intval($input['kmSolicitud'])  : null;
+$fecha         = preg_match('/^\d{4}-\d{2}-\d{2}$/', $input['fecha'] ?? '') ? $input['fecha'] : date('Y-m-d');
 
 if (!$monto || !$placa || !$conductor) {
     echo json_encode(['success' => false, 'error' => 'Datos incompletos']);
@@ -43,20 +46,22 @@ if (!isset($tokenData['access_token'])) {
 $token = $tokenData['access_token'];
 
 // ── Crear solicitud (P-record) ────────────────────────────────────────────────
-$fechaHoy      = date('Y-m-d');
-$fechaCompacta = str_replace('-', '', $fechaHoy);
+$fechaCompacta = str_replace('-', '', $fecha);
 $idRef         = $idConductor ?: strtoupper(substr(preg_replace('/\s+/', '', $conductor), 0, 6));
 $title         = "P-{$placa}-{$idRef}-{$fechaCompacta}";
 
 $url  = "https://graph.microsoft.com/v1.0/sites/" . SITE_ID . "/lists/" . LIST_SOLICITUDES . "/items";
 $fields = [
-    'Title'     => $title,
-    'Monto'     => $monto,
-    'Placa'     => $placa,
-    'Conductor' => $conductor,
-    'Estado'    => 'En espera',
+    'Title'           => $title,
+    'Monto'           => $monto,
+    'Placa'           => $placa,
+    'Conductor'       => $conductor,
+    'Estado'          => 'En espera',
+    'FechaSolicitud'      => $fecha,
 ];
-if ($proyecto) $fields['Proyecto'] = $proyecto;
+if ($proyecto)              $fields['Proyecto']           = $proyecto;
+if ($kmInicio !== null)     $fields['KmInicioD_x00ed_a']  = $kmInicio;
+if ($kmSolicitud !== null)  $fields['Km_solicitud']        = $kmSolicitud;
 $body = json_encode(['fields' => $fields]);
 
 $ch = curl_init($url);

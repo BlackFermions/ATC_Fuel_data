@@ -4,27 +4,34 @@ import styles from './SolicitudModal.module.css';
 
 const api = axios.create({ baseURL: import.meta.env.VITE_API_URL });
 
-const SolicitudModal = ({ usuario, vehiculos, vehiculoSeleccionado, onClose }) => {
-  const [vehiculo,  setVehiculo]  = useState(vehiculoSeleccionado ?? null);
-  const [monto,     setMonto]     = useState('');
-  const [enviando,  setEnviando]  = useState(false);
-  const [exito,     setExito]     = useState(null);
-  const [error,     setError]     = useState('');
+const fmtS = (n) => `S/ ${Number(n).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const SolicitudModal = ({ usuario, vehiculos, vehiculoSeleccionado, kmInicio, hoy, onClose, activos = [] }) => {
+  const [vehiculo,     setVehiculo]     = useState(vehiculoSeleccionado ?? null);
+  const [monto,        setMonto]        = useState('');
+  const [kmSolicitud,  setKmSolicitud]  = useState('');
+  const [enviando,     setEnviando]     = useState(false);
+  const [exito,        setExito]        = useState(null);
+  const [error,        setError]        = useState('');
 
   const handleEnviar = async () => {
     if (!vehiculo) { setError('Selecciona un vehículo'); return; }
     if (!monto || parseFloat(monto) <= 0) { setError('Ingresa un monto válido'); return; }
+    if (!kmSolicitud || parseInt(kmSolicitud) <= 0) { setError('Ingresa el kilometraje actual'); return; }
 
     setError('');
     setEnviando(true);
     try {
       const placa = vehiculo.Placa || vehiculo.Title;
       const { data } = await api.post('/solicitud_combustible.php', {
-        monto:       parseFloat(monto),
+        monto:        parseFloat(monto),
         placa,
-        conductor:   usuario.Title,
-        idConductor: usuario.ID_conductor ?? '',
-        proyecto:    usuario.Proyecto     ?? '',
+        conductor:    usuario.Title,
+        idConductor:  usuario.ID_conductor ?? '',
+        proyecto:     usuario.Proyecto     ?? '',
+        kmInicio:     kmInicio ?? null,
+        kmSolicitud:  parseInt(kmSolicitud),
+        fecha:        hoy ?? null,
       });
 
       if (!data.success) throw new Error(data.error || 'Error al enviar');
@@ -52,6 +59,24 @@ const SolicitudModal = ({ usuario, vehiculos, vehiculoSeleccionado, onClose }) =
             <button className={styles.btnEnviar} style={{ marginTop: 8 }} onClick={onClose}>
               Cerrar
             </button>
+          </div>
+        ) : activos.length >= 1 ? (
+          <div className={styles.bloqueado}>
+            <div className={styles.bloqueadoIcon}>🔒</div>
+            <p className={styles.bloqueadoTitulo}>Presupuesto activo pendiente</p>
+            <p className={styles.bloqueadoDesc}>
+              Tienes un presupuesto depositado con saldo sin gastar.
+              Debes consumirlo completamente antes de solicitar uno nuevo.
+            </p>
+            <div className={styles.bloqueadoLista}>
+              {activos.map(s => (
+                <div key={s.id} className={styles.bloqueadoItem}>
+                  <span>{s.Placa}</span>
+                  <strong>{fmtS(s.saldo)} restante</strong>
+                </div>
+              ))}
+            </div>
+            <button className={styles.btnCancelar} style={{ marginTop: 12 }} onClick={onClose}>Cerrar</button>
           </div>
         ) : (
           <>
@@ -89,6 +114,19 @@ const SolicitudModal = ({ usuario, vehiculos, vehiculoSeleccionado, onClose }) =
                   </option>
                 ))}
               </select>
+            </div>
+
+            {/* Km de solicitud */}
+            <div className={styles.campo}>
+              <span className={styles.label}>Km actual del vehículo <span style={{ color: '#ef4444' }}>*</span></span>
+              <input
+                type="number"
+                min="0"
+                placeholder="Ej: 45200"
+                className={styles.input}
+                value={kmSolicitud}
+                onChange={e => setKmSolicitud(e.target.value)}
+              />
             </div>
 
             {/* Monto */}

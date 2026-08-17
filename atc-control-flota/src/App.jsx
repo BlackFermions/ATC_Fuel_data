@@ -1,12 +1,16 @@
 import { useState } from 'react';
-import LoginPage      from './pages/LoginPage';
-import Dashboard      from './pages/Dashboard';
-import AdminDashboard from './pages/AdminDashboard';
-import RegistroForm   from './components/RegistroForm';
-import Historial      from './components/Historial';
-import styles         from './App.module.css';
+import LoginPage          from './pages/LoginPage';
+import AdminLoginPage     from './pages/AdminLoginPage';
+import Dashboard          from './pages/Dashboard';
+import AdminDashboard     from './pages/AdminDashboard';
+import LogisticaDashboard from './pages/LogisticaDashboard';
+import RegistroForm       from './components/RegistroForm';
+import Historial          from './components/Historial';
+import styles             from './App.module.css';
 
-const STORAGE_KEY = 'atc_usuario';
+const STORAGE_KEY  = 'atc_usuario';
+const ADMIN_KEY    = 'atc_admin_usuario';
+const IS_ADMIN_ROUTE = window.location.pathname.startsWith('/admin');
 
 const TITULOS = {
   inicio:      '🌅 Km Inicial',
@@ -16,6 +20,33 @@ const TITULOS = {
 };
 
 function App() {
+  // ── Rama /admin ───────────────────────────────────────────────────────────
+  const [adminUsuario, setAdminUsuario] = useState(() => {
+    if (!IS_ADMIN_ROUTE) return null;
+    try { return JSON.parse(localStorage.getItem(ADMIN_KEY)); } catch { return null; }
+  });
+
+  if (IS_ADMIN_ROUTE) {
+    if (!adminUsuario) {
+      return (
+        <AdminLoginPage onLoginSuccess={(datos) => {
+          localStorage.setItem(ADMIN_KEY, JSON.stringify(datos));
+          setAdminUsuario(datos);
+        }} />
+      );
+    }
+    return (
+      <LogisticaDashboard
+        usuario={adminUsuario}
+        onLogout={() => {
+          localStorage.removeItem(ADMIN_KEY);
+          setAdminUsuario(null);
+        }}
+      />
+    );
+  }
+
+  // ── Rama principal / ──────────────────────────────────────────────────────
   const [usuario, setUsuario] = useState(() => {
     try {
       const g = localStorage.getItem(STORAGE_KEY);
@@ -41,7 +72,7 @@ function App() {
 
   // Determinación de rol
   const cargo = (usuario.Cargo || '').toLowerCase().trim();
-  const esSupervisor   = cargo === 'supervisor'   || !!usuario.esSupervisor;
+  const esSupervisor    = cargo === 'supervisor' || !!usuario.esSupervisor;
   const esMantenimiento = cargo === 'mantenimiento';
 
   if (esSupervisor) return <AdminDashboard usuario={usuario} onLogout={handleLogout} />;

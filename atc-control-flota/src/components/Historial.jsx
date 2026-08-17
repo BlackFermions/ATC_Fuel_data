@@ -46,10 +46,12 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
     const r = confirm.registro;
     setConfirm(null);
     setCheckeando(r.id);
+    const estaChecked = !!r.Check_Supervisor;
     try {
-      await marcarCheck(r.id, !r.Check);
+      await marcarCheck(r.id, !estaChecked, estaChecked ? '' : usuario.Title);
+      const nuevoValor = estaChecked ? '' : usuario.Title;
       setRegistros(prev => prev.map(x =>
-        x.id === r.id ? { ...x, Check: !r.Check } : x
+        x.id === r.id ? { ...x, Check_Supervisor: nuevoValor } : x
       ));
     } catch {
       alert('Error al actualizar el check');
@@ -236,14 +238,14 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
                     <td>
                       {esSupervisor ? (
                         <button
-                          className={r.Check ? styles.checkBtnDone : styles.checkBtn}
+                          className={r.Check_Supervisor ? styles.checkBtnDone : styles.checkBtn}
                           onClick={() => handleCheck(r)}
                           disabled={checkeando === r.id}
                         >
-                          {checkeando === r.id ? '...' : r.Check ? '✓ Verificado' : 'Verificar'}
+                          {checkeando === r.id ? '...' : r.Check_Supervisor ? '✓ Verificado' : 'Verificar'}
                         </button>
                       ) : (
-                        r.Check
+                        r.Check_Supervisor
                           ? <span className={styles.badgeCheck}>✓ Verificado</span>
                           : <span className={styles.badgePendiente}>Pendiente</span>
                       )}
@@ -261,7 +263,7 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
                     <span className={styles.cardTitle}>{(r.Title || '').split('_')[0]} — {fmt(r.Vehiculo_ID)}</span>
                     <div className={styles.cardBadges}>
                       {r.Recarga_Combustible && <span className={styles.badge}>⛽ Recarga</span>}
-                      {r.Check
+                      {r.Check_Supervisor
                     ? <span className={styles.badgeCheck}>✓ Verificado</span>
                     : <span className={styles.badgePendiente}>Pendiente</span>
                   }
@@ -284,12 +286,12 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
                   {r.Observaciones && <p className={styles.observaciones}><strong>Obs:</strong> {r.Observaciones}</p>}
                   {esSupervisor && (
                     <button
-                      className={r.Check ? styles.checkBtnDone : styles.checkBtn}
+                      className={r.Check_Supervisor ? styles.checkBtnDone : styles.checkBtn}
                       onClick={() => handleCheck(r)}
                       disabled={checkeando === r.id}
                       style={{ marginTop: 8, width: '100%' }}
                     >
-                      {checkeando === r.id ? '...' : r.Check ? '✓ Verificado' : 'Verificar registro'}
+                      {checkeando === r.id ? '...' : r.Check_Supervisor ? '✓ Verificado' : 'Verificar registro'}
                     </button>
                   )}
                 </div>
@@ -302,10 +304,10 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
 
     {confirm && (
       <ConfirmModal
-        titulo={confirm.registro.Check ? '¿Quitar verificación?' : '¿Verificar registro?'}
+        titulo={confirm.registro.Check_Supervisor ? '¿Quitar verificación?' : '¿Verificar registro?'}
         detalle={`${(confirm.registro.Title || '').split('_')[0]}  •  ${confirm.registro.Conductor}  •  ${confirm.registro.Vehiculo_ID}`}
-        labelConfirmar={confirm.registro.Check ? 'Sí, quitar' : 'Sí, verificar'}
-        variante={confirm.registro.Check ? 'peligro' : 'exito'}
+        labelConfirmar={confirm.registro.Check_Supervisor ? 'Sí, quitar' : 'Sí, verificar'}
+        variante={confirm.registro.Check_Supervisor ? 'peligro' : 'exito'}
         onConfirm={confirmarCheck}
         onCancel={() => setConfirm(null)}
       />

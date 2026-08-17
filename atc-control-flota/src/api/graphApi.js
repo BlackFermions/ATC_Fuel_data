@@ -59,8 +59,8 @@ export const getConductores = async () => {
   return data.conductores;
 };
 
-export const getHistorialSupervisor = async () => {
-  const { data } = await api.post('/historial.php', { supervisor: true });
+export const getHistorialSupervisor = async (desde = '') => {
+  const { data } = await api.post('/historial.php', { supervisor: true, ...(desde ? { desde } : {}) });
   if (!data.success) throw new Error(data.error);
   return data.registros;
 };
@@ -99,8 +99,20 @@ export const getSolicitudes = async () => {
   return data.solicitudes;
 };
 
-export const aprobarSolicitud = async (id, accion, supervisor, monto, placa, conductor) => {
-  const { data } = await api.post('/aprobar_solicitud.php', { id, accion, supervisor, monto, placa, conductor });
-  if (!data.success) throw new Error('Error al procesar la solicitud');
+export const getStatsKm = async () => {
+  const { data } = await api.get('/stats_km.php');
+  if (!data.success) throw new Error(data.error || 'Error al obtener estadísticas');
+  return { byConductor: data.stats || {}, byVeh: data.statsByVeh || {} };
+};
+
+export const getMisSolicitudes = async (conductor) => {
+  const { data } = await api.post('/mis_solicitudes.php', { conductor });
+  if (!data.success) throw new Error(data.error || 'Error al obtener solicitudes');
+  return data.solicitudes;
+};
+
+export const aprobarSolicitud = async (id, accion, supervisor, monto, placa, conductor, obsRechazo = '') => {
+  const { data } = await api.post('/aprobar_solicitud.php', { id, accion, supervisor, monto, placa, conductor, obs_rechazo: obsRechazo });
+  if (!data.success) throw new Error(data.error || 'Error al procesar la solicitud');
   return data;
 };

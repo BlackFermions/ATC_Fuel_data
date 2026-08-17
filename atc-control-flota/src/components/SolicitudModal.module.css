@@ -243,3 +243,51 @@
   padding: 4px 10px;
   color: #334155;
 }
+
+/* Bloqueado (límite de presupuestos) */
+.bloqueado {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 0 8px;
+  text-align: center;
+}
+
+.bloqueadoIcon {
+  font-size: 2.4rem;
+  line-height: 1;
+}
+
+.bloqueadoTitulo {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #1e3a8a;
+  margin: 0;
+}
+
+.bloqueadoDesc {
+  font-size: 0.82rem;
+  color: #64748b;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.bloqueadoLista {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.bloqueadoItem {
+  display: flex;
+  justify-content: space-between;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.82rem;
+  color: #1e40af;
+}

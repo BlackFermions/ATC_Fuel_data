@@ -1,0 +1,48 @@
+{\rtf1\ansi\ansicpg1252\deff0\nouicompat{\fonttbl{\f0\fswiss\fcharset0 Calibri;}{\f1\fswiss\fcharset0 Arial;}}
+{\colortbl;\red0\green0\blue0;\red21\green101\blue58;\red192\green0\blue0;\red90\green90\blue90;}
+\viewkind4\uc1\pard\sa200\sl276\slmult1\f0\fs22
+
+\qc\b\fs34 REPORTE DE INCIDENCIA \'96 ATC M\'d3VIL\b0\fs22\par
+\qc\fs20\cf4 Sistema de Control de Flota y Combustible\cf0\fs22\par
+\par
+\ql\b Fecha del reporte:\b0  19 de junio de 2026\par
+\b Preparado para:\b0  Log\'edstica \'96 STP Ingenier\'eda\par
+\b Preparado por:\b0  Brayan P\'e9rez\par
+\par\par
+
+\b\fs26\cf2 1. Resumen del problema\cf0\fs22\b0\par
+\par
+Desde el 16 de junio de 2026, varios conductores no pod\'edan registrar su \b Km Inicial\b0  ni las recargas de \b Combustible\b0  desde la app ATC M\'f3vil. Al intentar guardar el registro, el sistema mostraba un mensaje de error t\'e9cnico y el dato no se guardaba.\par
+\par
+
+\b\fs26\cf2 2. Impacto\cf0\fs22\b0\par
+\par
+{\pntext\f1 \bullet\tab}Conductores afectados confirmados: Oriel Rodr\'edguez Apaza (VDP842), Huanca Barrantes Jos\'e9 (X5R732), Mori Camacho David Jonathan (VDP842), entre otros con intentos fallidos repetidos en distintos d\'edas.\par
+{\pntext\f1 \bullet\tab}Los registros de \b Cierre (Km Final)\b0  no se vieron afectados.\par
+{\pntext\f1 \bullet\tab}No se perdi\'f3 informaci\'f3n: cada intento fallido fue rechazado por el sistema antes de guardarse, por lo que no quedaron datos incorrectos ni duplicados en la base.\par
+\par
+
+\b\fs26\cf2 3. Causa\cf0\fs22\b0\par
+\par
+El problema se origin\'f3 por un cambio reciente en el sistema, en el que un campo interno de control (usado para marcar si un registro ya fue revisado por el supervisor) se enviaba en un formato no compatible con la columna correspondiente en la base de datos (Microsoft SharePoint). Esto hac\'eda que el servidor rechazara la creaci\'f3n de nuevos registros de Km Inicial y de Combustible.\par
+\par
+
+\b\fs26\cf2 4. Soluci\'f3n aplicada\cf0\fs22\b0\par
+\par
+Se corrigi\'f3 el formato del campo afectado para que sea compatible con la base de datos. La correcci\'f3n se verific\'f3 directamente contra el sistema en producci\'f3n, confirmando que los registros nuevos ya se guardan correctamente.\par
+\par
+Adicionalmente, se detect\'f3 y corrigi\'f3 una segunda falla relacionada: el aviso de \ldblquote ya registrado hoy\rdblquote  en la pantalla principal del conductor no siempre aparec\'eda cuando correspond\'eda, debido a una consulta interna que dejaba de revisar registros antiguos del d\'eda cuando hab\'eda mucha actividad en la flota. Se corrigi\'f3 para que la consulta sea directa y confiable sin importar el volumen de registros.\par
+\par
+
+\b\fs26\cf2 5. Estado actual\cf0\fs22\b0\par
+\par
+\b\cf2 RESUELTO.\cf0\b0  Verificado directamente en el sistema de producci\'f3n el 18 de junio de 2026.\par
+Se recomienda monitorear los pr\'f3ximos d\'edas y reportar de inmediato cualquier caso similar que se presente.\par
+\par
+
+\b\fs26\cf2 6. Mejora adicional\cf0\fs22\b0\par
+\par
+Se mejor\'f3 el sistema de reporte autom\'e1tico de errores (el correo que llega a presupuesto.combustible@atcmovil.pe) para incluir m\'e1s detalle t\'e9cnico de cada falla, agilizando el diagn\'f3stico de futuros problemas.\par
+\par\par
+\qc\fs18\cf4 \'97 ATC M\'f3vil \'96 Sistema de Control de Flota \'97\cf0\fs22\par
+}

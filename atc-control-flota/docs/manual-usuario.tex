@@ -1,0 +1,558 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{parskip}
+
+\geometry{margin=2cm, top=2.8cm, bottom=2.5cm, left=2.2cm, right=2.2cm}
+\graphicspath{{./images/}{../dist/}}
+
+% ── Colores ────────────────────────────────────────────────────────────────────
+\definecolor{atcblue}{RGB}{26,58,107}
+\definecolor{atcbluelight}{RGB}{59,130,246}
+\definecolor{atcgreen}{RGB}{21,128,61}
+\definecolor{atcorange}{RGB}{124,45,18}
+\definecolor{atcyellow}{RGB}{133,77,14}
+\definecolor{bgblue}{RGB}{239,246,255}
+\definecolor{bggreen}{RGB}{240,253,244}
+\definecolor{bgyellow}{RGB}{254,249,195}
+\definecolor{bggray}{RGB}{248,250,252}
+\definecolor{textgray}{RGB}{100,116,139}
+
+% ── tcolorbox ─────────────────────────────────────────────────────────────────
+\tcbuselibrary{skins,breakable}
+
+\newtcolorbox{quickstart}{
+  enhanced, breakable,
+  colback=bgblue, colframe=atcblue,
+  boxrule=1.5pt, arc=6pt,
+  left=10pt, right=10pt, top=8pt, bottom=8pt,
+  fonttitle=\bfseries\large\color{white},
+  title={\raisebox{-1pt}{$\triangleright$}~Inicio rápido},
+  attach boxed title to top left={yshift=-2mm, xshift=6mm},
+  boxed title style={colback=atcblue, arc=4pt, boxrule=0pt},
+}
+
+\newtcolorbox{tipbox}{
+  enhanced,
+  colback=bggreen, colframe=atcgreen!60,
+  boxrule=0.8pt, arc=4pt,
+  left=8pt, right=8pt, top=5pt, bottom=5pt,
+  fontupper=\small,
+  before upper={\textcolor{atcgreen}{\textbf{Consejo:}}\enskip},
+}
+
+\newtcolorbox{warnbox}{
+  enhanced,
+  colback=bgyellow, colframe=atcyellow!70,
+  boxrule=0.8pt, arc=4pt,
+  left=8pt, right=8pt, top=5pt, bottom=5pt,
+  fontupper=\small,
+  before upper={\textcolor{atcyellow}{\textbf{Atenci\'on:}}\enskip},
+}
+
+% ── Formato de secciones ───────────────────────────────────────────────────────
+\titleformat{\section}
+  {\color{atcblue}\large\bfseries\sffamily}
+  {\colorbox{atcblue}{\color{white}\,\thesection\,}}{0.7em}{}
+  [\vspace{1pt}\color{atcblue!30}\hrule\vspace{2pt}]
+
+\titleformat{\subsection}
+  {\color{atcblue}\normalsize\bfseries\sffamily}
+  {\thesubsection.}{0.5em}{}
+
+\titleformat{\subsubsection}
+  {\color{atcblue!80}\normalsize\bfseries\sffamily\itshape}
+  {}{0pt}{}
+
+\titlespacing{\section}{0pt}{18pt}{6pt}
+\titlespacing{\subsection}{0pt}{10pt}{4pt}
+\titlespacing{\subsubsection}{0pt}{8pt}{3pt}
+
+% ── Encabezado y pie ───────────────────────────────────────────────────────────
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{atcblue}\sffamily\textbf{ATC M\'ovil} \textcolor{textgray}{— Manual de Usuario}}
+\fancyhead[R]{\small\color{textgray}\sffamily Control de Flota y Combustible}
+\fancyfoot[C]{\small\color{textgray}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\color{atcblue!30}\hrule width\headwidth height\headrulewidth}
+
+% ── Hyperref ───────────────────────────────────────────────────────────────────
+\hypersetup{
+  colorlinks=true,
+  linkcolor=atcblue,
+  urlcolor=atcbluelight,
+  pdfauthor={ATC / STP Ingeniería},
+  pdftitle={Manual de Usuario — ATC Móvil},
+  pdfsubject={Control de Flota y Combustible},
+}
+
+% ── Comandos de UI ─────────────────────────────────────────────────────────────
+% Botón: recuadro azul claro
+\newcommand{\btn}[1]{%
+  \,\fcolorbox{atcblue!50}{bgblue}{\small\sffamily\textbf{#1}}\,%
+}
+% Campo del formulario
+\newcommand{\campo}[1]{\textit{\textbf{#1}}}
+% Elemento de pantalla (menú, tarjeta, sección)
+\newcommand{\ui}[1]{\textbf{#1}}
+% Estado (badge)
+\newcommand{\badge}[2][atcblue]{%
+  \fcolorbox{#1!50}{#1!10}{\scriptsize\sffamily\textbf{\textcolor{#1}{#2}}}%
+}
+
+% ──────────────────────────────────────────────────────────────────────────────
+\begin{document}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  PORTADA
+% ═══════════════════════════════════════════════════════════════════════════════
+\begin{titlepage}
+  \pagestyle{empty}
+  \centering
+  \vspace*{1.8cm}
+
+  \includegraphics[width=6cm]{ATC_logo_oficial.png}\\[1.8cm]
+
+  {\fontsize{32}{38}\selectfont\bfseries\sffamily\color{atcblue} Manual de Usuario}\\[0.5cm]
+  {\Large\sffamily\color{textgray} Sistema de Control de Flota y Combustible}\\[0.3cm]
+  {\large\sffamily ATC M\'ovil}\\[0.4cm]
+  {\normalsize\sffamily\color{atcbluelight}
+    \href{http://km.atcmovil.com/}{km.atcmovil.com}}\\[3cm]
+
+  \begin{tcolorbox}[
+    colback=bggray, colframe=atcblue!20,
+    width=0.62\textwidth, arc=6pt, boxrule=0.8pt,
+    left=14pt, right=14pt, top=10pt, bottom=10pt,
+  ]
+    \centering
+    {\small\sffamily\color{textgray}
+      Para conductores y personal operativo\\[4pt]
+      \textbf{\color{atcblue}Versi\'on 2}\enskip|\enskip\today\\[4pt]
+      ATC / STP Ingenier\'ia — Documento de uso interno
+    }
+  \end{tcolorbox}
+\end{titlepage}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  ÍNDICE
+% ═══════════════════════════════════════════════════════════════════════════════
+\tableofcontents
+\newpage
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  INICIO RÁPIDO
+% ═══════════════════════════════════════════════════════════════════════════════
+\section*{Antes de empezar}
+\addcontentsline{toc}{section}{Antes de empezar}
+
+Este manual te dice qué tocar y qué escribir en cada pantalla.
+No es necesario leerlo completo: ve directo a la sección que necesitas.
+
+\begin{quickstart}
+\begin{enumerate}[leftmargin=*, itemsep=6pt, topsep=4pt]
+  \item \textbf{Ingresa} con tu correo y PIN en la pantalla de inicio.
+  \item \textbf{Selecciona tu vehículo} en el panel principal (sin vehículo no puedes registrar).
+  \item \textbf{Registra según el momento del día:}
+  \begin{itemize}[leftmargin=1.5em, itemsep=3pt]
+    \item Al \textbf{salir}: \ui{Km Inicial} — escribe el km del odómetro.
+    \item Al \textbf{recargar}: \ui{Combustible} — km de recarga, galones y costo.
+    \item Al \textbf{regresar}: \ui{Km Final} — escribe el km del odómetro.
+  \end{itemize}
+\end{enumerate}
+\vspace{2pt}
+{\small\color{textgray} Con eso cubres el día a día. El resto del manual explica cada pantalla en detalle.}
+\end{quickstart}
+
+\begin{warnbox}
+  Para volver a la pantalla anterior, usa siempre el botón \btn{← Volver} de la barra superior
+  de la aplicación. \textbf{No uses el botón «Atrás» del navegador}: puede cerrar la sesión
+  o llevar a una pantalla en blanco.
+\end{warnbox}
+
+\newpage
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  1. ACCESO
+% ═══════════════════════════════════════════════════════════════════════════════
+\section{Acceso al sistema}
+
+Abre la aplicación en el navegador de tu celular o computador ingresando a:
+
+\begin{center}
+  {\large\bfseries\sffamily\color{atcblue}
+    \href{http://km.atcmovil.com/}{http://km.atcmovil.com/}}
+\end{center}
+
+\begin{tipbox}
+  En el celular puedes guardar este enlace como acceso directo en tu pantalla de inicio:
+  pulsa el menú del navegador y elige \textit{«Agregar a pantalla de inicio»} o
+  \textit{«Añadir al inicio»}. Así lo abres como si fuera una app.
+\end{tipbox}
+
+\begin{enumerate}[leftmargin=*, itemsep=5pt]
+  \item Escribe tu \campo{Correo empresarial} (el correo con el que fuiste registrado en el sistema).
+  \item Escribe tu \campo{PIN}, que corresponde a tu \textbf{número de DNI}.
+  \item Pulsa \btn{Ingresar}.
+\end{enumerate}
+
+\begin{center}
+  \includegraphics[width=0.52\textwidth]{01-login.png}
+\end{center}
+
+\begin{warnbox}
+  Si aparece «Correo o PIN incorrectos», verifica que el correo sea el empresarial
+  y que el PIN sea tu DNI (solo números, sin puntos ni espacios).
+  Si persiste, avisa a tu supervisor para que revise tus credenciales.
+\end{warnbox}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  2. PANEL PRINCIPAL
+% ═══════════════════════════════════════════════════════════════════════════════
+\section{Panel principal}
+
+Al ingresar verás tu nombre, el proyecto asignado y la fecha de hoy.
+También aparecerán los mensajes de tu supervisor (si los hay) y el selector de vehículo.
+
+\begin{center}
+  \includegraphics[width=0.70\textwidth]{02-panel-principal.png}
+\end{center}
+
+\subsection{Seleccionar el vehículo}
+
+\textbf{Este paso es obligatorio} antes de poder registrar cualquier cosa.
+
+\begin{enumerate}[leftmargin=*, itemsep=4pt]
+  \item Busca el selector \campo{Selecciona tu vehículo}.
+  \item Elige la placa del vehículo que estás usando hoy.
+  \item Las cuatro tarjetas de acción se activarán de inmediato.
+\end{enumerate}
+
+\begin{center}
+  \includegraphics[width=0.70\textwidth]{02b-selector-vehiculo.png}
+\end{center}
+
+\begin{tipbox}
+  Si tu vehículo no aparece en la lista, puede ser que no esté asignado a tu proyecto.
+  Avísale a tu supervisor para que lo corrija.
+\end{tipbox}
+
+\subsection{Las cuatro tarjetas}
+
+\renewcommand{\arraystretch}{1.5}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+  \toprule
+  \textbf{Tarjeta} & \textbf{Cuándo usarla} \\
+  \midrule
+  \ui{🌅 Km Inicial}  & Al \textbf{iniciar la jornada}, antes de mover el vehículo. \\
+  \ui{🌆 Km Final}    & Al \textbf{terminar la jornada}, al estacionar. \\
+  \ui{⛽ Combustible} & Cada vez que \textbf{recargas combustible}. \\
+  \ui{📋 Historial}   & Para \textbf{consultar registros} de días anteriores. \\
+  \bottomrule
+\end{tabularx}
+\renewcommand{\arraystretch}{1}
+
+\vspace{6pt}
+Si una tarjeta muestra \badge[atcgreen]{✓ Registrado hoy}, ese paso ya está completado para hoy.
+Si muestra \badge[textgray]{🔒 Elige placa}, primero selecciona el vehículo.
+
+\subsection{Mensajes del supervisor}
+
+Cuando tu supervisor deja una observación en algún registro tuyo, aparece en una caja azul
+en el panel, con la fecha, el vehículo y el texto del mensaje. Léela y toma acción si es necesario.
+
+\begin{center}
+  \includegraphics[width=0.70\textwidth]{02c-mensajes-supervisor.png}
+\end{center}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  3. REGISTRO DEL DÍA
+% ═══════════════════════════════════════════════════════════════════════════════
+\section{Registros del día}
+
+\subsection{Km Inicial — al salir}
+
+\begin{enumerate}[leftmargin=*, itemsep=5pt]
+  \item En el panel, pulsa \btn{🌅 Km Inicial}.
+  \item Escribe el km que marca el odómetro en \campo{Km inicial}.
+  \item Adjunta una foto del tablero con \btn{📷 Tomar foto} o \btn{🖼 Elegir de galería}.
+  \item Pulsa \btn{Guardar registro}.
+\end{enumerate}
+
+\begin{center}
+  \includegraphics[width=0.60\textwidth]{03-km-inicial.png}
+\end{center}
+
+\begin{warnbox}
+  \textbf{La foto del tablero es necesaria.} Aunque el sistema permite guardar sin ella,
+  el supervisor necesita verla para confirmar las cifras. Sin foto, el registro puede quedar
+  como \badge[textgray]{Pendiente} indefinidamente.
+\end{warnbox}
+
+\begin{tipbox}
+  Registra el Km Inicial \textbf{antes de mover el vehículo}.
+  Este paso desbloquea el registro de Km Final: sin Km Inicial, no podrás cerrar la jornada.\\[4pt]
+  Una vez guardado, la tarjeta mostrará \badge[atcgreen]{✓ Registrado hoy} y no se podrá
+  modificar. El registro se renueva automáticamente al día siguiente.
+\end{tipbox}
+
+\subsection{Km Final — al regresar}
+
+\begin{warnbox}
+  Para registrar el Km Final, \textbf{primero debe existir el Km Inicial del mismo día}.
+  Si no lo registraste al salir, el sistema lo indicará y no podrás continuar.
+\end{warnbox}
+
+\begin{enumerate}[leftmargin=*, itemsep=5pt]
+  \item En el panel, pulsa \btn{🌆 Km Final}.
+  \item El Km inicial del día aparece cargado automáticamente (solo lectura).
+  \item Escribe el km actual en \campo{Km final}.
+  \item \textit{(Opcional)} Escribe una observación: incidentes, novedades del recorrido.
+  \item Adjunta una foto del tablero con \btn{📷 Tomar foto} o \btn{🖼 Elegir de galería}.
+  \item Pulsa \btn{Guardar registro}.
+\end{enumerate}
+
+\begin{center}
+  \includegraphics[width=0.60\textwidth]{04-km-final.png}
+\end{center}
+
+\begin{warnbox}
+  El Km final debe ser \textbf{mayor o igual} al Km inicial. Si el sistema lo rechaza,
+  revisa los dígitos en el odómetro. Ante un cambio de tablero por reparación,
+  avísale al supervisor antes de guardar.
+\end{warnbox}
+
+\begin{tipbox}
+  Una vez guardado, ya no podrás modificar el valor hasta el día siguiente.
+  La tarjeta mostrará \badge[atcgreen]{✓ Registrado hoy}.
+\end{tipbox}
+
+\subsection{Combustible — al recargar}
+
+\begin{enumerate}[leftmargin=*, itemsep=5pt]
+  \item En el panel, pulsa \btn{⛽ Combustible}.
+  \item Completa los tres campos obligatorios (marcados con \textcolor{red}{*}):
+
+  \vspace{4pt}
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabularx}{0.90\linewidth}{@{}lX@{}}
+    \campo{Km al momento de recarga *} & Lectura del odómetro en la grifo. \\
+    \campo{Galones *}                  & Cantidad de combustible cargado. \\
+    \campo{Costo (S/) *}               & Monto total pagado. \\
+  \end{tabularx}
+  \renewcommand{\arraystretch}{1}
+  \vspace{4pt}
+
+  \item Adjunta la foto del recibo: \btn{📷 Tomar foto} o \btn{🖼 Elegir de galería}.
+  \item Pulsa \btn{Guardar registro}.
+\end{enumerate}
+
+\begin{center}
+  \includegraphics[width=0.60\textwidth]{05-combustible.png}
+\end{center}
+
+\begin{warnbox}
+  \textbf{La foto del recibo es necesaria} para que el supervisor pueda verificar las cifras
+  de galones y costo. Sin ella, el registro quedará como \badge[textgray]{Pendiente}.
+  Tómala \textbf{en el momento}, antes de guardar el recibo en el bolsillo.
+\end{warnbox}
+
+\begin{tipbox}
+  Al igual que los otros registros, una vez guardado no podrás modificarlo hasta el día siguiente.
+  La tarjeta mostrará \badge[atcgreen]{✓ Registrado hoy}.
+\end{tipbox}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  4. SOLICITAR PRESUPUESTO
+% ═══════════════════════════════════════════════════════════════════════════════
+\section{Solicitar presupuesto de combustible}
+
+Usa esta opción cuando necesites fondos anticipados para combustible.
+
+\begin{enumerate}[leftmargin=*, itemsep=5pt]
+  \item En el panel, desliza hacia abajo y pulsa \btn{💰 Solicitar presupuesto de combustible}.
+  \item Selecciona el \campo{Vehículo}.
+  \item Ingresa el \campo{Monto solicitado} en soles (S/).
+  \item Pulsa \btn{Enviar solicitud}.
+\end{enumerate}
+
+\begin{center}
+  \includegraphics[width=0.58\textwidth]{06-solicitud.png}
+\end{center}
+
+La solicitud queda en estado \badge[atcyellow]{En espera} hasta que tu supervisor la procese.
+Cuando sea aprobada o rechazada, verás un mensaje en el panel principal.
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  5. HISTORIAL
+% ═══════════════════════════════════════════════════════════════════════════════
+\section{Historial}
+
+En el panel, pulsa \btn{📋 Historial} para consultar todos tus registros anteriores.
+Desde aquí puedes revisar tu actividad, ver si tus registros fueron verificados
+y analizar tu consumo de combustible y kilometraje en el tiempo.
+
+\subsection{Filtros}
+
+En la parte superior encontrarás dos grupos de filtros que puedes combinar:
+
+\renewcommand{\arraystretch}{1.5}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+  \toprule
+  \textbf{Filtro} & \textbf{Opciones} \\
+  \midrule
+  \textbf{Período}
+    & \ui{Todos} · \ui{Hoy} · \ui{7 días} · \ui{Este mes} \\
+  \textbf{Tipo}
+    & \ui{Todos} · \ui{Km} (solo registros de kilometraje) · \ui{Combustible} (solo recargas) \\
+  \bottomrule
+\end{tabularx}
+\renewcommand{\arraystretch}{1}
+
+\vspace{4pt}
+El contador en la esquina derecha te indica cuántos registros coinciden con el filtro activo.
+
+\subsection{Vista tabla}
+
+\begin{center}
+  \includegraphics[width=0.90\textwidth]{07-historial.png}
+\end{center}
+
+La tabla muestra una fila por registro. Las columnas principales son:
+
+\renewcommand{\arraystretch}{1.4}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+  \textbf{Fecha}        & Día del registro. \\
+  \textbf{Vehículo}     & Placa del vehículo registrado. \\
+  \textbf{Km Inicio / Km Final} & Lectura del odómetro al inicio y al fin de la jornada. \\
+  \textbf{Recorrido}    & Kilómetros totales del día (Km Final $-$ Km Inicio). \\
+  \textbf{⛽ Recarga}   & Indica con ✓ si ese día hubo recarga de combustible. \\
+  \textbf{Galones / Costo} & Cantidad cargada y monto pagado (S/) en esa recarga. \\
+  \textbf{Recibo}       & Enlace \ui{Ver →} para abrir la foto del recibo adjunta. \\
+  \textbf{Observaciones}& Nota que escribiste al registrar el Km Final. \\
+  \textbf{Verificado}   & Estado de revisión por parte del supervisor. \\
+\end{tabularx}
+\renewcommand{\arraystretch}{1}
+
+\vspace{8pt}
+La columna \textbf{Verificado} puede mostrar dos estados:
+
+\vspace{4pt}
+\begin{itemize}[leftmargin=*, itemsep=4pt]
+  \item \badge[atcgreen]{✓ Verificado} — el supervisor revisó y aprobó el registro.
+  \item \badge[textgray]{Pendiente} — el supervisor aún no lo ha revisado.
+\end{itemize}
+
+\vspace{4pt}
+Si llevas varios días con registros en \badge[textgray]{Pendiente},
+es señal de que aún no tienen foto adjunta o de que el supervisor tiene observaciones pendientes.
+
+\subsection{Vista gráficas}
+
+Pulsa el botón \btn{📊 Ver gráficas} (arriba a la derecha) para cambiar de la tabla
+a las gráficas del período filtrado. Para volver a la tabla, pulsa \btn{📋 Ver tabla}.
+
+\begin{center}
+  \includegraphics[width=0.90\textwidth]{07b-historial-graficas.png}
+\end{center}
+
+\subsubsection*{Gráfica 1 — Recorrido diario (km)}
+
+Barras azules que muestran cuántos kilómetros recorriste cada día.
+
+\textbf{Cómo usarla:}
+\begin{itemize}[leftmargin=*, itemsep=3pt]
+  \item Si un día no aparece barra, falta el registro de Km Inicial o Km Final.
+  \item Días con barras muy cortas o muy largas en comparación al resto pueden indicar
+        un dato ingresado con error.
+  \item Úsala como checklist visual: al final de la semana verifica que haya barra
+        en cada día que trabajaste.
+\end{itemize}
+
+\subsubsection*{Gráfica 2 — Consumo de combustible}
+
+Dos líneas superpuestas sobre el tiempo:
+
+\begin{itemize}[leftmargin=*, itemsep=3pt]
+  \item \textbf{\textcolor{atcorange}{Naranja} — Galones}: cantidad de combustible cargado en cada recarga.
+  \item \textbf{\textcolor{atcblue}{Azul oscuro} — Costo S/}: monto pagado por esa recarga.
+\end{itemize}
+
+\textbf{Cómo usarla:}
+\begin{itemize}[leftmargin=*, itemsep=3pt]
+  \item Si las dos líneas suben juntas de forma proporcional, el precio del combustible es estable.
+  \item Si el costo sube pero los galones no, puede haber un aumento de precio en la grifo.
+  \item Una recarga con muchos galones y costo bajo (o viceversa) puede indicar un dato mal ingresado
+        que vale la pena revisar en la tabla.
+\end{itemize}
+
+\begin{tipbox}
+  Las gráficas respetan los filtros que tengas activos. Si quieres ver solo las recargas de combustible
+  del último mes, selecciona \ui{Este mes} en Período y \ui{Combustible} en Tipo antes de cambiar
+  a la vista de gráficas.
+\end{tipbox}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  6. PROBLEMAS FRECUENTES
+% ═══════════════════════════════════════════════════════════════════════════════
+\section{Problemas frecuentes}
+
+\begin{description}[leftmargin=0pt, itemsep=10pt, style=nextline]
+
+  \item[\normalfont\textbf{«Correo o PIN incorrectos»}]
+    Verifica que no haya espacios al inicio o al final y que el PIN sea solo números.
+    Si sigue fallando, pídele a tu supervisor que revise tus credenciales en el sistema.
+
+  \item[\normalfont\textbf{Las tarjetas aparecen con 🔒}]
+    Primero debes seleccionar tu vehículo en el selector del panel.
+    Sin vehículo elegido, los registros no están disponibles.
+
+  \item[\normalfont\textbf{Mi vehículo no aparece en la lista}]
+    El sistema filtra por proyecto. Si no ves tu placa, avisa a tu supervisor
+    para que verifique la asignación del vehículo.
+
+  \item[\normalfont\textbf{Error al guardar la foto}]
+    El sistema reduce automáticamente el tamaño de la imagen.
+    Si el error persiste, pulsa \btn{📧 Reportar este error} para que el equipo
+    técnico reciba los detalles y te ayude.
+
+  \item[\normalfont\textbf{«Km final no puede ser menor al Km inicial»}]
+    Verifica los dígitos en el odómetro del vehículo.
+    Si el tablero fue reemplazado por alguna reparación, comunícaselo
+    al supervisor antes de guardar el registro.
+
+  \item[\normalfont\textbf{Sin conexión / error de red}]
+    Los datos no se guardan localmente. Espera tener señal estable antes
+    de registrar para evitar perder la información.
+
+\end{description}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  7. SOPORTE
+% ═══════════════════════════════════════════════════════════════════════════════
+\section{Soporte}
+
+Si tienes un problema que no está cubierto en este manual, contacta
+a tu supervisor o al equipo técnico de STP Ingeniería.
+
+\vspace{10pt}
+\renewcommand{\arraystretch}{1.8}
+\begin{tabular}{@{}ll@{}}
+  \textbf{Correo:}    & \underline{\hspace{7cm}} \\
+  \textbf{Teléfono:}  & \underline{\hspace{7cm}} \\
+  \textbf{Horario:}   & \underline{\hspace{7cm}} \\
+\end{tabular}
+\renewcommand{\arraystretch}{1}
+
+\end{document}

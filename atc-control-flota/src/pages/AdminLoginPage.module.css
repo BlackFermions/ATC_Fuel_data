@@ -1,0 +1,220 @@
+/* ── Root / Fondo ─────────────────────────────────────────────────────────── */
+.root {
+  min-height: 100vh;
+  background: linear-gradient(155deg, #ffffff 0%, #f4f7ff 45%, #e8f0fe 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+/* ── Card ─────────────────────────────────────────────────────────────────── */
+.card {
+  width: 100%;
+  max-width: 420px;
+  background: #ffffff;
+  border-radius: 18px;
+  border: 1px solid rgba(12, 35, 64, 0.08);
+  box-shadow:
+    0 2px 4px rgba(12, 35, 64, 0.04),
+    0 12px 40px rgba(12, 35, 64, 0.10),
+    0 1px 1px rgba(255,255,255,.9) inset;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 40px 36px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Barra de acento superior */
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #0c2340 0%, #1d4ed8 55%, #60a5fa 100%);
+}
+
+/* ── Header del card ──────────────────────────────────────────────────────── */
+.header {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 36px;
+  padding-bottom: 28px;
+  border-bottom: 1px solid #f1f5f9;
+  margin-bottom: 28px;
+}
+
+.logo {
+  height: 48px;
+  object-fit: contain;
+  margin-bottom: 20px;
+}
+
+.title {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: #0c2340;
+  letter-spacing: -0.02em;
+  margin: 0 0 5px;
+  text-align: center;
+}
+
+.sub {
+  font-size: .78rem;
+  color: #64748b;
+  margin: 0 0 14px;
+  text-align: center;
+  letter-spacing: .01em;
+}
+
+/* Badge "PANEL ADMINISTRATIVO" */
+.badge {
+  font-size: .62rem;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 3px 11px;
+  border-radius: 20px;
+}
+
+/* ── Form ─────────────────────────────────────────────────────────────────── */
+.form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  font-size: .72rem;
+  font-weight: 600;
+  color: #374151;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+
+.inputWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.icon {
+  position: absolute;
+  left: 13px;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.input {
+  width: 100%;
+  padding: 11px 40px 11px 38px;
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  color: #0f172a;
+  font-size: .88rem;
+  box-sizing: border-box;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+  outline: none;
+  font-family: inherit;
+}
+.input::placeholder { color: #94a3b8; }
+.input:focus {
+  border-color: #1d4ed8;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.10);
+}
+
+.eyeBtn {
+  position: absolute;
+  right: 10px;
+  background: none;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  border-radius: 4px;
+  transition: color .12s;
+}
+.eyeBtn:hover { color: #475569; }
+
+/* ── Error ────────────────────────────────────────────────────────────────── */
+.errorBox {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+  color: #be123c;
+  border-radius: 9px;
+  padding: 10px 13px;
+  font-size: .81rem;
+  line-height: 1.4;
+}
+.errorBox svg { flex-shrink: 0; margin-top: 1px; }
+
+/* ── Botón ────────────────────────────────────────────────────────────────── */
+.btn {
+  margin-top: 4px;
+  padding: 13px;
+  background: #0c2340;
+  border: none;
+  border-radius: 10px;
+  color: #ffffff;
+  font-size: .9rem;
+  font-weight: 600;
+  letter-spacing: .01em;
+  cursor: pointer;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background .15s, transform .1s, box-shadow .15s;
+  font-family: inherit;
+  box-shadow: 0 1px 2px rgba(12, 35, 64, 0.2);
+}
+.btn:hover:not(:disabled) {
+  background: #1e3a6e;
+  box-shadow: 0 4px 14px rgba(12, 35, 64, 0.25);
+  transform: translateY(-1px);
+}
+.btn:active:not(:disabled) { transform: translateY(0); box-shadow: none; }
+.btn:disabled { opacity: .5; cursor: default; }
+
+/* ── Spinner ──────────────────────────────────────────────────────────────── */
+.spinner {
+  width: 18px; height: 18px;
+  border: 2px solid rgba(255,255,255,.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin .6s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Footer ───────────────────────────────────────────────────────────────── */
+.footer {
+  margin-top: 24px;
+  font-size: .68rem;
+  color: #94a3b8;
+  text-align: center;
+  letter-spacing: .01em;
+}

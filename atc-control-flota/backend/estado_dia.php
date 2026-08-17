@@ -20,59 +20,35 @@ if (!$conductor || !$placa) {
     exit;
 }
 
-// Token
-$ch = curl_init("https://login.microsoftonline.com/" . TENANT_ID . "/oauth2/v2.0/token");
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_POST           => true,
-    CURLOPT_POSTFIELDS     => http_build_query([
-        'grant_type'    => 'client_credentials',
-        'client_id'     => CLIENT_ID,
-        'client_secret' => CLIENT_SECRET,
-        'scope'         => 'https://graph.microsoft.com/.default',
-    ]),
-]);
-$tokenData = json_decode(curl_exec($ch), true);
-curl_close($ch);
+$prefijo    = $hoy . '_' . $placa . '_';
+$prefijoEsc = str_replace("'", "''", $prefijo);
+$filtro     = "startswith(fields/Title,'{$prefijoEsc}')";
+$url        = "https://graph.microsoft.com/v1.0/sites/" . SITE_ID
+            . "/lists/" . LIST_KILOMETRAJE
+            . "/items?expand=fields&\$filter=" . rawurlencode($filtro);
 
-if (!isset($tokenData['access_token'])) {
-    echo json_encode(['success' => false, 'error' => 'Error al autenticar']);
+['data' => $data, 'status' => $status] = graphRequest('GET', $url);
+
+if ($status !== 200) {
+    echo json_encode(['success' => false, 'error' => 'Error al consultar registros']);
     exit;
 }
-
-$token = $tokenData['access_token'];
-
-// Traer últimos 100 items y filtrar por conductor + fecha de hoy en el Title
-$url = "https://graph.microsoft.com/v1.0/sites/" . SITE_ID
-     . "/lists/" . LIST_KILOMETRAJE
-     . "/items?expand=fields&\$top=100&\$orderby=createdDateTime%20desc";
-
-$ch = curl_init($url);
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER     => ["Authorization: Bearer $token"],
-]);
-$data = json_decode(curl_exec($ch), true);
-curl_close($ch);
 
 $tieneInicio      = false;
 $tieneCierre      = false;
 $tieneCombustible = false;
 $registro         = null;
 
-// Title format: YYYY-MM-DD_PLACA_IDCONDUCTOR
-$prefijo = $hoy . '_' . $placa . '_';
-
 foreach ($data['value'] ?? [] as $item) {
     $f = $item['fields'];
-    $titulo = trim($f['Title'] ?? '');
-    if (!str_starts_with($titulo, $prefijo)) continue;
+
+    // Solo contar registros del conductor logueado
+    if (trim($f['Conductor'] ?? '') !== $conductor) continue;
 
     if (isset($f['Km_inicio'])) $tieneInicio      = true;
     if (isset($f['Km_final']))  $tieneCierre      = true;
     if (isset($f['Galones']))   $tieneCombustible = true;
 
-    // Guardar el registro completo (puede haber uno solo por día/placa/conductor)
     if (!$registro) {
         $registro = array_merge(['id' => $item['id']], $f);
     }

@@ -1,0 +1,83 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage[margin=2.2cm,top=2.4cm,bottom=2.2cm]{geometry}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\setlist{itemsep=2pt, topsep=2pt}
+
+\definecolor{atcblue}{RGB}{26,58,107}
+\definecolor{textgray}{RGB}{90,90,90}
+
+\titleformat{\section}
+  {\normalsize\bfseries\color{atcblue}}{\thesection.}{0.5em}{}
+\titlespacing{\section}{0pt}{8pt}{3pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\footnotesize\color{textgray}P\'agina \thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+\begin{document}
+\thispagestyle{fancy}
+
+\begin{center}
+  {\Large\bfseries\color{atcblue} Informe de Incidencia}\\[2pt]
+  {\normalsize Sistema ATC M\'ovil --- Control de Flota y Combustible}
+\end{center}
+
+\vspace{4pt}
+\noindent
+\begin{tabular}{@{}p{2.6cm}l}
+  \textbf{Fecha:}      & 19 de junio de 2026 \\
+  \textbf{Destinado a:} & \'Area de Log\'istica --- STP Ingenier\'ia \\
+  \textbf{Elaborado por:} & Brayan P\'erez \\
+\end{tabular}
+
+\vspace{2pt}
+\hrule
+\vspace{6pt}
+
+\section{Resumen}
+Entre el 16 y el 18 de junio de 2026, el sistema ATC M\'ovil present\'o una falla que
+impidi\'o a determinados conductores registrar el Kilometraje Inicial y las recargas de
+Combustible. Al intentar guardar dichos registros, la aplicaci\'on devolv\'ia un error y
+la informaci\'on no se almacenaba.
+
+\section{Impacto}
+La falla afect\'o exclusivamente a los registros de Km Inicial y Combustible; los
+registros de Cierre (Km Final) no presentaron incidencias. Se confirmaron casos en los
+veh\'iculos VDP842 y X5R732, con los conductores Oriel Rodr\'iguez Apaza, Huanca Barrantes
+Jos\'e y Mori Camacho David Jonathan. No se registr\'o p\'erdida de informaci\'on: los
+intentos fallidos fueron rechazados por el sistema antes de almacenarse, por lo que no se
+generaron datos incorrectos ni duplicados en la base.
+
+\section{Causa}
+La incidencia se origin\'o en una actualizaci\'on reciente del sistema, en la cual un
+campo de control interno --- utilizado para indicar si un registro ha sido revisado por
+el supervisor --- se enviaba en un formato incompatible con la columna correspondiente de
+la base de datos (Microsoft SharePoint). Esta incompatibilidad provocaba el rechazo de
+toda solicitud de creaci\'on de nuevos registros de Km Inicial y Combustible.
+
+\section{Soluci\'on y estado actual}
+Se corrigi\'o el formato del campo afectado para asegurar su compatibilidad con la base
+de datos. La correcci\'on fue verificada directamente sobre el entorno de producci\'on,
+confirmando el correcto registro de nueva informaci\'on.
+
+\textbf{Estado: RESUELTO.} Verificado en producci\'on el 18 de junio de 2026. Se recomienda
+mantener observaci\'on durante los pr\'oximos d\'ias y reportar de inmediato cualquier
+incidencia similar.
+
+\section{Mejora complementaria}
+Se optimiz\'o adicionalmente el sistema de notificaci\'on autom\'atica de errores,
+incorporando mayor detalle t\'ecnico en los reportes enviados a
+\texttt{presupuesto.combustible@atcmovil.pe}, con el fin de agilizar el diagn\'ostico de
+futuras incidencias.
+
+\end{document}
