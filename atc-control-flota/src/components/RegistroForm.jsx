@@ -155,6 +155,7 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
   const [vehStats,      setVehStats]      = useState(null);      // { km?, galones?, costo? } por placa (fallback)
   const [historialAll,  setHistorialAll]  = useState([]);
   const [misSols,       setMisSols]       = useState([]);
+  const [solsCargaFallida, setSolsCargaFallida] = useState(false);
   const [esDev,         setEsDev]         = useState(false); // false=recarga, true=devolución
   const [soloDev,       setSoloDev]       = useState(false); // oculta toggle, sólo devolución
   const [montoDevolucion, setMontoDevolucion] = useState('');
@@ -176,7 +177,9 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
 
   // Sin presupuesto depositado (o ya agotado) para este vehículo: la recarga
   // queda bloqueada hasta que llegue un nuevo depósito.
-  const sinPresupuestoRecarga = accion === 'combustible' && !esDev && activosVehiculo.length === 0;
+  // Si getMisSolicitudes falló al cargar (solsCargaFallida), no bloqueamos —
+  // mostramos aviso de reintento en vez del candado de "sin presupuesto".
+  const sinPresupuestoRecarga = accion === 'combustible' && !esDev && !solsCargaFallida && activosVehiculo.length === 0;
 
   const saldoActualVehiculo = activosVehiculo[0]?.saldo ?? 0;
   // El costo de la recarga no puede superar el saldo disponible de este
@@ -198,10 +201,16 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
       buscarRegistroHoy(title),
       getHistorialConductor(usuario.Title).catch(() => []),
       getStatsKm().catch(() => ({})),
-      getMisSolicitudes(usuario.Title).catch(() => []),
+      getMisSolicitudes(usuario.Title).catch(() => null),
     ]).then(([{ encontrado, registro: reg }, historial, allStats, sols]) => {
       setHistorialAll(historial);
-      setMisSols(sols);
+      if (sols === null) {
+        setSolsCargaFallida(true);
+        setMisSols([]);
+      } else {
+        setSolsCargaFallida(false);
+        setMisSols(sols);
+      }
       // ── registro de hoy ──
       if (!encontrado) {
         setRegistro(null);
@@ -683,6 +692,14 @@ const RegistroForm = ({ usuario, accion, vehiculoInicial, onVolver }) => {
                 {accion === 'combustible' && (() => {
                   const activos      = activosVehiculo;
                   const saldoActual  = activos[0]?.saldo ?? 0;
+
+                  if (solsCargaFallida) {
+                    return (
+                      <div className={styles.alertBox}>
+                        ⚠ No se pudo verificar tu presupuesto. Verifica tu conexión y vuelve a intentarlo.
+                      </div>
+                    );
+                  }
 
                   // Sin presupuesto depositado (o ya agotado) para este vehículo:
                   // no se puede registrar una recarga hasta que llegue el saldo.
