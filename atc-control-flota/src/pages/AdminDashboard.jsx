@@ -362,6 +362,20 @@ const AdminDashboard = ({ usuario, onLogout }) => {
     }).catch(() => {});
   };
 
+  const refrescarRegistros = () => {
+    setCargando(true);
+    getHistorialSupervisor()
+      .then(regs => {
+        if (proyectosSup.length > 0)
+          regs = regs.filter(r => proyectosSup.includes((r.Proyecto || '').split(' - ')[0].trim()));
+        setRegistros(regs);
+        // Actualizar histHasta al día de hoy si el preset es mes (evita que quede congelado en la fecha de apertura)
+        if (histPreset === 'mes') setHistHasta(hoyISO());
+      })
+      .catch(() => {})
+      .finally(() => setCargando(false));
+  };
+
   useEffect(() => {
     Promise.all([getHistorialSupervisor(), getConductores(), getVehiculos(), getSolicitudes()])
       .then(([regs, conds, vehs, sols]) => {
@@ -381,7 +395,6 @@ const AdminDashboard = ({ usuario, onLogout }) => {
       .catch(e => setError(e.message))
       .finally(() => setCargando(false));
 
-    // Refresca solicitudes cada 90 s y al volver al foco para no mostrar estados viejos
     const intervalo = setInterval(refrescarSolicitudes, 90_000);
     window.addEventListener('focus', refrescarSolicitudes);
     return () => {
@@ -389,6 +402,11 @@ const AdminDashboard = ({ usuario, onLogout }) => {
       window.removeEventListener('focus', refrescarSolicitudes);
     };
   }, []);
+
+  // Re-fetch registros cada vez que el supervisor entra a la pestaña historial
+  useEffect(() => {
+    if (tab === 'historial') refrescarRegistros();
+  }, [tab]);
 
   // ── KPIs ──────────────────────────────────────────────────────────────────
   const kpis = useMemo(() => {
@@ -450,7 +468,7 @@ const AdminDashboard = ({ usuario, onLogout }) => {
   useEffect(() => {
     if (tab === 'registro' && usuario?.Title) {
       getMisSolicitudes(usuario.Title)
-        .then(res => { if (res.success) setRegMisSolicitudes(res.solicitudes || []); })
+        .then(sols => setRegMisSolicitudes(sols))
         .catch(() => {});
     }
   }, [tab, usuario?.Title]);
@@ -1154,6 +1172,9 @@ const AdminDashboard = ({ usuario, onLogout }) => {
                     {conductoresDisp.map(c=><option key={c} value={c}>{c}</option>)}
                   </select>
                   <span className={styles.conteo}>{registrosHist.length} registros</span>
+                  <button className={styles.refreshBtn} onClick={refrescarRegistros} disabled={cargando} title="Actualizar datos">
+                    {cargando ? '…' : '↻'} Actualizar
+                  </button>
                   {registrosHist.length > 0 && (
                     <button className={styles.pdfBtn} onClick={descargarPDF}>⬇ PDF</button>
                   )}

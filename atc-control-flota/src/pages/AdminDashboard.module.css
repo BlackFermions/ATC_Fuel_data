@@ -1293,3 +1293,21 @@
   transition: background 0.15s;
 }
 .pdfBtn:hover { background: #0a1e45; }
+
+.refreshBtn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 14px;
+  background: #f0f4ff;
+  color: #1a3a6b;
+  border: 1.5px solid #93c5fd;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+.refreshBtn:hover:not(:disabled) { background: #dbeafe; }
+.refreshBtn:disabled { opacity: 0.5; cursor: default; }

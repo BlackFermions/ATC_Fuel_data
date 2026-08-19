@@ -34,6 +34,20 @@
   margin: 3px 0 0;
 }
 
+.refreshBtn {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #93c5fd;
+  background: #f0f4ff;
+  color: #1a3a6b;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.refreshBtn:hover:not(:disabled) { background: #dbeafe; }
+.refreshBtn:disabled { opacity: 0.5; cursor: default; }
+
 .toggleBtn {
   padding: 8px 18px;
   border-radius: 8px;

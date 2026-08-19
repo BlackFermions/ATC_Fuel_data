@@ -26,8 +26,9 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
 
   const placa = vehiculoSeleccionado?.Placa || vehiculoSeleccionado?.Title || '';
 
-  useEffect(() => {
+  const cargarHistorial = () => {
     setCargando(true);
+    setError('');
     const payload = esSupervisor
       ? { supervisor: true, placa }
       : { conductor: usuario.Title, placa };
@@ -38,6 +39,10 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
       })
       .catch(() => setError('No se pudo cargar el historial.'))
       .finally(() => setCargando(false));
+  };
+
+  useEffect(() => {
+    cargarHistorial();
   }, [usuario.Title, placa, esSupervisor]);
 
   const handleCheck = (r) => setConfirm({ registro: r });
@@ -124,12 +129,22 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
               : <p className={styles.subtitle}>Todos los vehículos</p>
             }
           </div>
-          <button
-            className={`${styles.toggleBtn} ${vistaGrafica ? styles.toggleActive : ''}`}
-            onClick={() => setVistaGrafica(v => !v)}
-          >
-            {vistaGrafica ? '📋 Ver tabla' : '📊 Ver gráficas'}
-          </button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              className={styles.refreshBtn}
+              onClick={cargarHistorial}
+              disabled={cargando}
+              title="Actualizar historial"
+            >
+              {cargando ? '…' : '↻'}
+            </button>
+            <button
+              className={`${styles.toggleBtn} ${vistaGrafica ? styles.toggleActive : ''}`}
+              onClick={() => setVistaGrafica(v => !v)}
+            >
+              {vistaGrafica ? '📋 Ver tabla' : '📊 Ver gráficas'}
+            </button>
+          </div>
         </div>
 
         {/* Filtros */}

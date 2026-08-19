@@ -43,6 +43,7 @@ foreach ($data['value'] ?? [] as $item) {
     $f = $item['fields'];
     if (!$supervisor && trim(strip_tags($f['Conductor'] ?? '')) !== $conductor) continue;
     if ($placa      && trim($f['Vehiculo_ID'] ?? '') !== $placa)     continue;
+    $f['Conductor'] = trim(strip_tags($f['Conductor'] ?? ''));
     $registros[] = array_merge(
         ['id' => $item['id'], 'createdDateTime' => $item['createdDateTime']],
         $f
