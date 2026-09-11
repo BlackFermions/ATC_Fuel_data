@@ -588,6 +588,61 @@
 .multiSelectItem:hover { background: #f0f3f8; }
 .multiSelectItem input { accent-color: #1a3a6b; width: 15px; height: 15px; cursor: pointer; }
 
+/* ── Panel de filtros fijo (Dashboard) ── */
+.filtrosPanelSticky {
+  position: sticky;
+  top: 60px;
+  z-index: 20;
+  background: #fff;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+}
+@media (max-width: 640px) {
+  .filtrosPanelSticky { position: static; padding: 10px; border-radius: 10px; }
+}
+
+/* ── Chip de cross-filter activo ── */
+.crossFilterChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 6px 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 20px;
+  font-size: 0.78rem;
+  color: #1e3a8a;
+}
+.crossFilterChip button {
+  border: none;
+  background: #1a3a6b;
+  color: #fff;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 0.7rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.crossFilterChip button:hover { background: #0a1e45; }
+
+/* ── Grid de tarjetas (Analítica > Flota, Vehículos) ── */
+.analiticaGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+  align-items: start;
+}
+.analiticaGrid .graficaCard { margin-bottom: 0; }
+
 /* ── Selector de conductores (chips) ── */
 .conductorChips {
   display: flex;
@@ -1311,3 +1366,32 @@
 }
 .refreshBtn:hover:not(:disabled) { background: #dbeafe; }
 .refreshBtn:disabled { opacity: 0.5; cursor: default; }
+
+/* ── Paginación historial ── */
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px 0 4px;
+}
+.pageBtn {
+  padding: 7px 18px;
+  border-radius: 8px;
+  border: 1.5px solid #c7d2e8;
+  background: white;
+  color: #1a3a6b;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.pageBtn:hover:not(:disabled) { background: #f0f4ff; border-color: #93c5fd; }
+.pageBtn:disabled { opacity: 0.4; cursor: default; }
+.pageInfo {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #555;
+  min-width: 60px;
+  text-align: center;
+}

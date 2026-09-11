@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
-  ResponsiveContainer, BarChart, Bar, LineChart, Line,
+  ResponsiveContainer, BarChart, Bar, LineChart, Line, PieChart, Pie,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, LabelList, Cell,
 } from 'recharts';
 import {
@@ -280,7 +280,6 @@ const AdminDashboard = ({ usuario, onLogout }) => {
   const [tab,        setTab]        = useState('dashboard');
   const [tabDash,    setTabDash]    = useState('hoy');
   const [tabHistMain, setTabHistMain] = useState('registros');
-  const [tabHist,    setTabHist]    = useState('lista');
   const [tabGrafica, setTabGrafica] = useState('km');
 
   const [registros,    setRegistros]   = useState([]);
@@ -311,10 +310,6 @@ const AdminDashboard = ({ usuario, onLogout }) => {
   const [regKmAlert,        setRegKmAlert]         = useState(false);
   const [regMisSolicitudes, setRegMisSolicitudes]  = useState([]);
 
-  // Filtros dashboard
-  const [dashProyecto,  setDashProyecto]  = useState('');
-  const [dashConductor, setDashConductor] = useState('');
-
   // Filtros historial
   const [histProyecto,  setHistProyecto]  = useState('');
   const [histConductor, setHistConductor] = useState('');
@@ -325,14 +320,22 @@ const AdminDashboard = ({ usuario, onLogout }) => {
   });
   const [histHasta, setHistHasta] = useState(() => hoyISO());
 
-  // Filtros gráficas (global — aplica a todos los sub-tabs)
+  // Filtros dashboard (global — panel fijo, aplica a todos los sub-tabs de Dashboard)
   const [graficaFiltro,   setGraficaFiltro]  = useState({ preset: 'hoy', ...getPreset('hoy') });
   const [filtroProyecto,  setFiltroProyecto] = useState('');
   const [filtroVehiculos, setFiltroVehiculos] = useState([]);
+  const [filtroConductor, setFiltroConductor] = useState('');
   const [excluidos,       setExcluidos]      = useState([]);
   const setGraficaPreset = (p) => setGraficaFiltro({ preset: p, ...getPreset(p) });
 
-  useEffect(() => { setExcluidos([]); setFiltroVehiculos([]); }, [graficaFiltro.desde, graficaFiltro.hasta, filtroProyecto]);
+  // Cross-filter: click en un gráfico filtra el resto de la vista Analítica
+  const [crossFilter, setCrossFilter] = useState(null); // { tipo: 'conductor'|'vehiculo'|'fecha', valor, label }
+  const toggleCrossFilter = (tipo, valor, label) =>
+    setCrossFilter(prev => (prev?.tipo === tipo && prev?.valor === valor) ? null : { tipo, valor, label });
+
+  useEffect(() => {
+    setExcluidos([]); setFiltroVehiculos([]); setCrossFilter(null);
+  }, [graficaFiltro.desde, graficaFiltro.hasta, filtroProyecto]);
 
   useEffect(() => {
     setRegVehiculo(null);
@@ -362,22 +365,25 @@ const AdminDashboard = ({ usuario, onLogout }) => {
     }).catch(() => {});
   };
 
-  const refrescarRegistros = () => {
+  // Recarga el historial filtrando en servidor por el rango de fechas actual
+  const refrescarRegistros = (desde, hasta) => {
+    const d = desde ?? histDesde;
+    const h = hasta ?? histHasta;
     setCargando(true);
-    getHistorialSupervisor()
+    getHistorialSupervisor(d, h)
       .then(regs => {
         if (proyectosSup.length > 0)
           regs = regs.filter(r => proyectosSup.includes((r.Proyecto || '').split(' - ')[0].trim()));
         setRegistros(regs);
-        // Actualizar histHasta al día de hoy si el preset es mes (evita que quede congelado en la fecha de apertura)
-        if (histPreset === 'mes') setHistHasta(hoyISO());
       })
       .catch(() => {})
       .finally(() => setCargando(false));
   };
 
   useEffect(() => {
-    Promise.all([getHistorialSupervisor(), getConductores(), getVehiculos(), getSolicitudes()])
+    const desdeInicial = `${new Date().getFullYear()}-${String(new Date().getMonth()+1).padStart(2,'0')}-01`;
+    const hastaInicial = hoyISO();
+    Promise.all([getHistorialSupervisor(desdeInicial, hastaInicial), getConductores(), getVehiculos(), getSolicitudes()])
       .then(([regs, conds, vehs, sols]) => {
         if (proyectosSup.length > 0) {
           regs  = regs.filter(r  => proyectosSup.includes((r.Proyecto || '').split(' - ')[0].trim()));
@@ -427,14 +433,14 @@ const AdminDashboard = ({ usuario, onLogout }) => {
     return registros
       .filter(r => {
         if (!(r.Title||'').startsWith(hoy)) return false;
-        if (dashProyecto  && r.Proyecto  !== dashProyecto)  return false;
-        if (dashConductor && r.Conductor !== dashConductor) return false;
+        if (filtroProyecto  && r.Proyecto  !== filtroProyecto)  return false;
+        if (filtroConductor && r.Conductor !== filtroConductor) return false;
         return true;
       })
       .sort((a,b) => (b.id||'').localeCompare(a.id||''));
-  }, [registros, dashProyecto, dashConductor]);
+  }, [registros, filtroProyecto, filtroConductor]);
 
-  // ── Registros historial (con filtro de fechas) ────────────────────────────
+  // ── Registros historial (filtro local secundario + orden) ────────────────
   const registrosHist = useMemo(() => {
     return registros
       .filter(r => {
@@ -451,6 +457,16 @@ const AdminDashboard = ({ usuario, onLogout }) => {
         return fb.localeCompare(fa);
       });
   }, [registros, histDesde, histHasta, histProyecto, histConductor]);
+
+  // Paginación del historial
+  const [histPagina, setHistPagina] = useState(1);
+  const HIST_POR_PAG = 50;
+  const histTotalPags = Math.ceil(registrosHist.length / HIST_POR_PAG);
+  const registrosHistPag = useMemo(
+    () => registrosHist.slice((histPagina - 1) * HIST_POR_PAG, histPagina * HIST_POR_PAG),
+    [registrosHist, histPagina]
+  );
+  useEffect(() => { setHistPagina(1); }, [registrosHist]);
 
   // ── Listas para filtros ───────────────────────────────────────────────────
   const proyectosDisp   = useMemo(() => [...new Set(registros.map(r=>r.Proyecto).filter(Boolean))].sort(), [registros]);
@@ -492,15 +508,27 @@ const AdminDashboard = ({ usuario, onLogout }) => {
     )].sort();
   }, [registros, graficaFiltro, filtroProyecto]);
 
+  // ── Registros filtrados por el panel global + cross-filter (base de la vista Analítica) ──
+  const registrosAnalitica = useMemo(() => {
+    const { desde, hasta } = graficaFiltro;
+    return registros.filter(r => {
+      const f = (r.Title||'').split('_')[0];
+      if (!f || f < desde || f > hasta) return false;
+      if (filtroProyecto  && r.Proyecto     !== filtroProyecto)  return false;
+      if (filtroVehiculos.length > 0 && !filtroVehiculos.includes(r.Vehiculo_ID)) return false;
+      if (filtroConductor && r.Conductor    !== filtroConductor) return false;
+      if (crossFilter?.tipo === 'conductor' && r.Conductor   !== crossFilter.valor) return false;
+      if (crossFilter?.tipo === 'vehiculo'  && r.Vehiculo_ID !== crossFilter.valor) return false;
+      if (crossFilter?.tipo === 'fecha'     && f             !== crossFilter.valor) return false;
+      return true;
+    });
+  }, [registros, graficaFiltro, filtroProyecto, filtroVehiculos, filtroConductor, crossFilter]);
+
   // ── Datos gráficas combustible ────────────────────────────────────────────
   const datosGraficas = useMemo(() => {
-    const { desde, hasta } = graficaFiltro;
     const porDia = {};
-    registros.forEach(r => {
+    registrosAnalitica.forEach(r => {
       const fecha = (r.Title||'').split('_')[0];
-      if(!fecha||fecha<desde||fecha>hasta) return;
-      if(filtroProyecto && r.Proyecto !== filtroProyecto) return;
-      if(filtroVehiculos.length > 0 && !filtroVehiculos.includes(r.Vehiculo_ID)) return;
       if(!r.Recarga_Combustible) return;
       if(!porDia[fecha]) porDia[fecha]={fecha,costo:0,galones:0,kmRecSum:0,kmRecCount:0};
       if(r.Costo)      porDia[fecha].costo    += r.Costo;
@@ -510,23 +538,19 @@ const AdminDashboard = ({ usuario, onLogout }) => {
     return Object.values(porDia)
       .map(d => ({ ...d, kmRecarga: d.kmRecCount > 0 ? Math.round(d.kmRecSum / d.kmRecCount) : 0 }))
       .sort((a,b)=>a.fecha.localeCompare(b.fecha));
-  }, [registros, graficaFiltro, filtroProyecto, filtroVehiculos]);
+  }, [registrosAnalitica]);
 
   // ── Datos gráfica km diario ───────────────────────────────────────────────
   const datosKm = useMemo(() => {
-    const { desde, hasta } = graficaFiltro;
     const porDia = {};
-    registros.forEach(r => {
+    registrosAnalitica.forEach(r => {
       const fecha = (r.Title || '').split('_')[0];
-      if (!fecha || fecha < desde || fecha > hasta) return;
-      if (filtroProyecto && r.Proyecto !== filtroProyecto) return;
-      if (filtroVehiculos.length > 0 && !filtroVehiculos.includes(r.Vehiculo_ID)) return;
       if (!porDia[fecha]) porDia[fecha] = { fecha, km: 0 };
       if (r.Km_inicio != null && r.Km_final != null)
         porDia[fecha].km += r.Km_final - r.Km_inicio;
     });
     return Object.values(porDia).sort((a, b) => a.fecha.localeCompare(b.fecha));
-  }, [registros, graficaFiltro, filtroProyecto, filtroVehiculos]);
+  }, [registrosAnalitica]);
 
   // ── Promedio km por día de semana ─────────────────────────────────────────
   const promedioSemana = useMemo(() => {
@@ -550,13 +574,7 @@ const AdminDashboard = ({ usuario, onLogout }) => {
   // ── Datos gráfica conductores ─────────────────────────────────────────────
   const datosConductor = useMemo(() => {
     const { desde, hasta } = graficaFiltro;
-    const base = registros.filter(r => {
-      const f=(r.Title||'').split('_')[0];
-      if(!f||f<desde||f>hasta) return false;
-      if(filtroProyecto && r.Proyecto!==filtroProyecto) return false;
-      if(filtroVehiculos.length > 0 && !filtroVehiculos.includes(r.Vehiculo_ID)) return false;
-      return true;
-    });
+    const base = registrosAnalitica;
     const proyectos = [...new Set(
       registros.filter(r=>{const f=(r.Title||'').split('_')[0];return f&&f>=desde&&f<=hasta&&r.Proyecto;}).map(r=>r.Proyecto)
     )].sort();
@@ -595,7 +613,49 @@ const AdminDashboard = ({ usuario, onLogout }) => {
       .map(c=>({conductor:c.nombre.split(' ')[0],nombre:c.nombre,nombreCorto:abrevNombre(c.nombre),km:c.km,dias:c.dias.size,promedio:c.dias.size>0?Math.round(c.km/c.dias.size):0}))
       .sort((a,b)=>b.km-a.km);
     return { lista, kmPorFecha, esPeriodo, todosConductores, conductoresVis, proyectos };
-  }, [registros, graficaFiltro, filtroProyecto, filtroVehiculos, excluidos]);
+  }, [registrosAnalitica, graficaFiltro, excluidos]);
+
+  // ── Ranking de vehículos (km, galones, costo) ─────────────────────────────
+  const datosVehiculo = useMemo(() => {
+    const porVehiculo = {};
+    registrosAnalitica.forEach(r => {
+      const v = r.Vehiculo_ID; if (!v) return;
+      if (!porVehiculo[v]) porVehiculo[v] = { vehiculo: v, km: 0, galones: 0, costo: 0, dias: new Set() };
+      if (r.Km_inicio != null && r.Km_final != null) {
+        porVehiculo[v].km += r.Km_final - r.Km_inicio;
+        const f = (r.Title||'').split('_')[0]; if (f) porVehiculo[v].dias.add(f);
+      }
+      if (r.Galones) porVehiculo[v].galones += r.Galones;
+      if (r.Costo)   porVehiculo[v].costo   += r.Costo;
+    });
+    return Object.values(porVehiculo)
+      .map(v => ({ ...v, dias: v.dias.size }))
+      .sort((a,b) => b.km - a.km);
+  }, [registrosAnalitica]);
+
+  // ── Estado de la flota (catálogo de vehículos, filtrado solo por proyecto) ──
+  const datosEstadoFlota = useMemo(() => {
+    const base = filtroProyecto ? vehiculos.filter(v => v.Proyecto === filtroProyecto) : vehiculos;
+    const porEstado = {};
+    base.forEach(v => {
+      const e = v.Estado || 'Sin estado';
+      porEstado[e] = (porEstado[e] || 0) + 1;
+    });
+    const colorEstado = { 'Disponible':'#22c55e', 'En mantenimiento':'#f59e0b', 'Fuera de servicio':'#ef4444' };
+    return Object.entries(porEstado).map(([estado, cantidad]) => ({ estado, cantidad, color: colorEstado[estado] || '#94a3b8' }));
+  }, [vehiculos, filtroProyecto]);
+
+  // ── Gasto por proyecto ────────────────────────────────────────────────────
+  const datosGastoProyecto = useMemo(() => {
+    const porProyecto = {};
+    registrosAnalitica.forEach(r => {
+      if (!r.Proyecto || !r.Costo) return;
+      porProyecto[r.Proyecto] = (porProyecto[r.Proyecto] || 0) + r.Costo;
+    });
+    return Object.entries(porProyecto)
+      .map(([proyecto, costo]) => ({ proyecto, costo: Math.round(costo * 100) / 100 }))
+      .sort((a,b) => b.costo - a.costo);
+  }, [registrosAnalitica]);
 
   // ── Gasto de km específico ────────────────────────────────────────────────
   const datosGastoKm = useMemo(() => {
@@ -605,7 +665,10 @@ const AdminDashboard = ({ usuario, onLogout }) => {
     const recargas = registros.filter(r =>
       r.Recarga_Combustible && r.Km_recarga && r.Galones &&
       (!filtroProyecto || r.Proyecto === filtroProyecto) &&
-      (filtroVehiculos.length === 0 || filtroVehiculos.includes(r.Vehiculo_ID))
+      (filtroVehiculos.length === 0 || filtroVehiculos.includes(r.Vehiculo_ID)) &&
+      (!filtroConductor || r.Conductor === filtroConductor) &&
+      (crossFilter?.tipo !== 'conductor' || r.Conductor === crossFilter.valor) &&
+      (crossFilter?.tipo !== 'vehiculo'  || r.Vehiculo_ID === crossFilter.valor)
     );
 
     // Agrupar por vehículo y ordenar por km
@@ -660,7 +723,7 @@ const AdminDashboard = ({ usuario, onLogout }) => {
     });
 
     return { datos, vehiculos };
-  }, [registros, graficaFiltro, filtroProyecto, filtroVehiculos]);
+  }, [registros, graficaFiltro, filtroProyecto, filtroVehiculos, filtroConductor, crossFilter]);
 
   // ── Precio por km ─────────────────────────────────────────────────────────
   const datosPrecioKm = useMemo(() => {
@@ -669,7 +732,10 @@ const AdminDashboard = ({ usuario, onLogout }) => {
     const recargas = registros.filter(r =>
       r.Recarga_Combustible && r.Km_recarga && r.Costo &&
       (!filtroProyecto || r.Proyecto === filtroProyecto) &&
-      (filtroVehiculos.length === 0 || filtroVehiculos.includes(r.Vehiculo_ID))
+      (filtroVehiculos.length === 0 || filtroVehiculos.includes(r.Vehiculo_ID)) &&
+      (!filtroConductor || r.Conductor === filtroConductor) &&
+      (crossFilter?.tipo !== 'conductor' || r.Conductor === crossFilter.valor) &&
+      (crossFilter?.tipo !== 'vehiculo'  || r.Vehiculo_ID === crossFilter.valor)
     );
 
     const porVehiculo = {};
@@ -723,7 +789,7 @@ const AdminDashboard = ({ usuario, onLogout }) => {
     });
 
     return { datos, vehiculos };
-  }, [registros, graficaFiltro, filtroProyecto, filtroVehiculos]);
+  }, [registros, graficaFiltro, filtroProyecto, filtroVehiculos, filtroConductor, crossFilter]);
 
   // ── Preset historial ──────────────────────────────────────────────────────
   const aplicarPresetHist = (preset) => {
@@ -908,22 +974,60 @@ const AdminDashboard = ({ usuario, onLogout }) => {
             </div>
 
             <div className={styles.subTabs}>
-              {[['hoy','📅 Actividad hoy'],['conductores','👤 Conductores'],['vehiculos','🚗 Vehículos']].map(([id,label]) => (
+              {[['hoy','📅 Actividad'],['analitica','📊 Analítica'],['conductores','👤 Conductores'],['vehiculos','🚗 Vehículos']].map(([id,label]) => (
                 <button key={id} className={`${styles.subTab} ${tabDash===id?styles.subTabActive:''}`} onClick={()=>setTabDash(id)}>{label}</button>
               ))}
+            </div>
+
+            {/* ── Panel de filtros fijo — aplica a toda la pestaña Dashboard ── */}
+            <div className={styles.filtrosPanelSticky}>
+              <div className={styles.rangoFechaRow}>
+                <div className={styles.rangoFechaItem}>
+                  <span className={styles.rangoFechaLabel}>Desde</span>
+                  <input type="date" className={styles.filtroInput} value={graficaFiltro.desde}
+                    max={graficaFiltro.hasta}
+                    onChange={e=>setGraficaFiltro(prev=>({...prev,preset:'custom',desde:e.target.value}))} />
+                </div>
+                <div className={styles.rangoFechaItem}>
+                  <span className={styles.rangoFechaLabel}>Hasta</span>
+                  <input type="date" className={styles.filtroInput} value={graficaFiltro.hasta}
+                    min={graficaFiltro.desde} max={hoyISO()}
+                    onChange={e=>setGraficaFiltro(prev=>({...prev,preset:'custom',hasta:e.target.value}))} />
+                </div>
+                <div className={styles.rangoFechaItem}>
+                  <span className={styles.rangoFechaLabel}>Proyecto</span>
+                  <select className={styles.filtroSelect} value={filtroProyecto} onChange={e=>setFiltroProyecto(e.target.value)}>
+                    <option value="">Todos</option>
+                    {proyectosDisp.map(p=><option key={p} value={p}>{p}</option>)}
+                  </select>
+                </div>
+                <div className={styles.rangoFechaItem}>
+                  <span className={styles.rangoFechaLabel}>Conductor</span>
+                  <select className={styles.filtroSelect} value={filtroConductor} onChange={e=>setFiltroConductor(e.target.value)}>
+                    <option value="">Todos</option>
+                    {conductoresDisp.map(c=><option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div className={styles.rangoFechaItem}>
+                  <span className={styles.rangoFechaLabel}>Vehículo</span>
+                  <MultiSelectVehiculos
+                    opciones={vehiculosDisp}
+                    seleccionados={filtroVehiculos}
+                    onChange={setFiltroVehiculos}
+                  />
+                </div>
+              </div>
+              {crossFilter && (
+                <div className={styles.crossFilterChip}>
+                  Filtrado por: <strong>{crossFilter.label}</strong>
+                  <button onClick={() => setCrossFilter(null)}>✕</button>
+                </div>
+              )}
             </div>
 
             {tabDash === 'hoy' && (
               <>
                 <div className={styles.filtros} style={{marginBottom:12}}>
-                  <select className={styles.filtroSelect} value={dashProyecto} onChange={e=>setDashProyecto(e.target.value)}>
-                    <option value="">Todos los proyectos</option>
-                    {proyectosDisp.map(p=><option key={p} value={p}>{p}</option>)}
-                  </select>
-                  <select className={styles.filtroSelect} value={dashConductor} onChange={e=>setDashConductor(e.target.value)}>
-                    <option value="">Todos los conductores</option>
-                    {conductoresDisp.map(c=><option key={c} value={c}>{c}</option>)}
-                  </select>
                   <span className={styles.conteo}>{registrosHoy.length} registros hoy</span>
                 </div>
                 {registrosHoy.length === 0
@@ -992,8 +1096,8 @@ const AdminDashboard = ({ usuario, onLogout }) => {
                   const pendientes = solicitudes
                     .filter(s =>
                       s.Estado === 'En espera' &&
-                      (!dashProyecto  || s.Proyecto  === dashProyecto) &&
-                      (!dashConductor || s.Conductor === dashConductor)
+                      (!filtroProyecto  || s.Proyecto  === filtroProyecto) &&
+                      (!filtroConductor || s.Conductor === filtroConductor)
                     )
                     .sort((a, b) => (a.Fecha_Solicitud || '').localeCompare(b.Fecha_Solicitud || ''));
                   if (solicitudes.filter(s => s.Estado === 'En espera').length === 0) return null;
@@ -1066,255 +1170,10 @@ const AdminDashboard = ({ usuario, onLogout }) => {
               </>
             )}
 
-            {tabDash === 'conductores' && (
-              <div className={styles.tablaWrapper}>
-                <table className={styles.tabla}>
-                  <thead><tr><th>Nombre</th><th>DNI</th><th>Correo</th><th>Cargo</th><th>Proyecto</th></tr></thead>
-                  <tbody>
-                    {conductores.map(c => {
-                      const cargo = (c.Cargo||'').toLowerCase().trim();
-                      const badge = cargo==='supervisor'
-                        ? <span className={styles.badgeAmarillo}>Supervisor</span>
-                        : cargo==='mantenimiento'
-                        ? <span className={styles.badgeRojo}>Mantenimiento</span>
-                        : <span className={styles.badgeVerde}>Conductor</span>;
-                      return (
-                        <tr key={c.id}>
-                          <td><strong>{c.Title}</strong></td>
-                          <td>{c.ID_conductor||'—'}</td>
-                          <td style={{fontSize:'0.75rem'}}>{c.Correo||'—'}</td>
-                          <td>{badge}</td>
-                          <td>{c.Proyecto||'—'}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {tabDash === 'vehiculos' && (
-              <div className={styles.tablaWrapper}>
-                <table className={styles.tabla}>
-                  <thead><tr><th>Placa</th><th>Modelo</th><th>Estado</th><th>Proyecto</th><th>Subproyecto</th><th>Km actual</th></tr></thead>
-                  <tbody>
-                    {vehiculos.map(v => (
-                      <tr key={v.id}>
-                        <td><strong>{v.Title||v.Placa}</strong></td>
-                        <td>{v.Modelo||'—'}</td>
-                        <td>{estadoVehiculo(v.Estado)}</td>
-                        <td>{v.Proyecto||'—'}</td>
-                        <td>{v.Subproyecto||'—'}</td>
-                        <td>{v.Km_actual!=null?v.Km_actual.toLocaleString():'—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </>
-        )}
-
-        {/* ════════════ HISTORIAL ════════════ */}
-        {tab === 'historial' && (
-          <>
-            {/* Sub-tabs principales: Registros | Solicitudes */}
-            <div className={styles.subTabs}>
-              {[['registros','📋 Registros'],['solicitudes','💰 Solicitudes']].map(([id,label]) => (
-                <button key={id} className={`${styles.subTab} ${tabHistMain===id?styles.subTabActive:''}`} onClick={()=>setTabHistMain(id)}>{label}</button>
-              ))}
-            </div>
-
-            {/* ── Sub-tab: Registros ── */}
-            {tabHistMain === 'registros' && (<>
-            {/* Sub-tabs Lista | Gráficas */}
-            <div className={styles.subTabs} style={{marginTop:8}}>
-              {[['lista','Lista'],['graficas','📊 Gráficas']].map(([id,label]) => (
-                <button key={id} className={`${styles.subTab} ${tabHist===id?styles.subTabActive:''}`} onClick={()=>setTabHist(id)}>{label}</button>
-              ))}
-            </div>
-
-            {/* ── Lista ── */}
-            {tabHist === 'lista' && (
+            {tabDash === 'analitica' && (
               <>
-                {/* Presets de tiempo */}
-                <div className={styles.filtros} style={{marginBottom:8}}>
-                  <div className={styles.filtroBtns}>
-                    {[['hoy','Hoy'],['ayer','Ayer'],['semana','Semana'],['mes','Mes'],['todo','Todo']].map(([p,l]) => (
-                      <button key={p} className={`${styles.filtroBtn} ${histPreset===p?styles.filtroBtnActive:''}`}
-                        onClick={() => aplicarPresetHist(p)}>{l}</button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Rango personalizado + filtros + PDF */}
-                <div className={styles.filtros} style={{marginBottom:14}}>
-                  <div className={styles.rangoFechaRow}>
-                    <div className={styles.rangoFechaItem}>
-                      <span className={styles.rangoFechaLabel}>Desde</span>
-                      <input type="date" className={styles.filtroInput} value={histDesde}
-                        max={histHasta || undefined}
-                        onChange={e => { setHistDesde(e.target.value); setHistPreset('custom'); }} />
-                    </div>
-                    <div className={styles.rangoFechaItem}>
-                      <span className={styles.rangoFechaLabel}>Hasta</span>
-                      <input type="date" className={styles.filtroInput} value={histHasta}
-                        min={histDesde || undefined} max={hoyISO()}
-                        onChange={e => { setHistHasta(e.target.value); setHistPreset('custom'); }} />
-                    </div>
-                  </div>
-                  <select className={styles.filtroSelect} value={histProyecto} onChange={e=>setHistProyecto(e.target.value)}>
-                    <option value="">Todos los proyectos</option>
-                    {proyectosDisp.map(p=><option key={p} value={p}>{p}</option>)}
-                  </select>
-                  <select className={styles.filtroSelect} value={histConductor} onChange={e=>setHistConductor(e.target.value)}>
-                    <option value="">Todos los conductores</option>
-                    {conductoresDisp.map(c=><option key={c} value={c}>{c}</option>)}
-                  </select>
-                  <span className={styles.conteo}>{registrosHist.length} registros</span>
-                  <button className={styles.refreshBtn} onClick={refrescarRegistros} disabled={cargando} title="Actualizar datos">
-                    {cargando ? '…' : '↻'} Actualizar
-                  </button>
-                  {registrosHist.length > 0 && (
-                    <button className={styles.pdfBtn} onClick={descargarPDF}>⬇ PDF</button>
-                  )}
-                </div>
-
-                {registrosHist.length === 0
-                  ? <p className={styles.vacio}>Sin registros para el período seleccionado.</p>
-                  : (
-                    <>
-                      {/* Tabla desktop */}
-                      <div className={`${styles.tablaWrapper} ${styles.desktopOnly}`}>
-                        <table className={styles.tabla}>
-                          <thead>
-                            <tr>
-                              <th>Fecha</th><th>Conductor</th><th>Vehículo</th><th>Proyecto</th>
-                              <th>Km Ini</th><th>Km Fin</th><th>Recorrido</th>
-                              <th>⛽ Gal</th><th>Costo</th>
-                              <th>Obs. conductor</th><th>Obs. supervisor</th><th>Check</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {registrosHist.map(r => {
-                              const kmOk    = r.Km_inicio != null && r.Km_final != null;
-                              const checked = !!r.Check_Supervisor;
-                              return (
-                                <tr key={r.id} className={checked ? styles.rowVerificado : ''} style={{cursor:'pointer'}} onClick={() => setDetalle(r)}>
-                                  <td><strong>{fmtFecha(r.Title)}</strong></td>
-                                  <td>{r.Conductor||'—'}</td>
-                                  <td>{r.Vehiculo_ID||'—'}</td>
-                                  <td>{r.Proyecto||'—'}</td>
-                                  <td>{r.Km_inicio != null ? r.Km_inicio.toLocaleString() : '—'}</td>
-                                  <td>{r.Km_final  != null ? r.Km_final.toLocaleString()  : '—'}</td>
-                                  <td>{kmOk ? `${(r.Km_final - r.Km_inicio).toLocaleString()} km` : '—'}</td>
-                                  <td>{r.Galones != null ? r.Galones : '—'}</td>
-                                  <td>{r.Costo ? `S/ ${r.Costo}` : '—'}</td>
-                                  <td className={styles.tdObs}>{r.Observaciones||'—'}</td>
-                                  <td className={styles.tdObs}>{r.Observaciones_Supervisor||'—'}</td>
-                                  <td onClick={e => e.stopPropagation()}>
-                                    {!kmOk
-                                      ? <span className={styles.badgeGris} style={{fontSize:'0.65rem',padding:'2px 5px'}}>—</span>
-                                      : checked
-                                      ? <button className={styles.checkBtnDoneXs} onClick={() => handleCheck(r)} disabled={checkeando === r.id}>{checkeando === r.id ? '…' : '✓'}</button>
-                                      : <button className={styles.checkBtnXs} onClick={() => handleCheck(r)} disabled={checkeando === r.id}>{checkeando === r.id ? '…' : 'Check'}</button>
-                                    }
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-
-                      {/* Cards móvil */}
-                      <div className={styles.mobileOnly}>
-                        {registrosHist.map(r => {
-                          const kmOk    = r.Km_inicio != null && r.Km_final != null;
-                          const checked = !!r.Check_Supervisor;
-                          return (
-                            <div key={r.id} className={styles.histCard} onClick={() => setDetalle(r)}>
-                              <div className={styles.histCardHeader}>
-                                <span className={styles.histCardTitle}>{fmtFecha(r.Title)} — {r.Vehiculo_ID||'—'}</span>
-                                <div className={styles.histCardBadges}>
-                                  {r.Recarga_Combustible && <span className={styles.histBadge}>⛽</span>}
-                                  {checked
-                                    ? <span className={styles.histBadgeCheck}>✓ Verificado</span>
-                                    : <span className={styles.histBadgePend}>Pendiente</span>
-                                  }
-                                </div>
-                              </div>
-                              <p className={styles.histCardConductor}>{r.Conductor}</p>
-                              <div className={styles.histStats}>
-                                {r.Km_inicio != null && <div className={styles.histStat}><span className={styles.histStatLabel}>Km inicio</span><span className={styles.histStatValue}>{r.Km_inicio.toLocaleString()}</span></div>}
-                                {r.Km_final  != null && <div className={styles.histStat}><span className={styles.histStatLabel}>Km final</span><span className={styles.histStatValue}>{r.Km_final.toLocaleString()}</span></div>}
-                                {kmOk && <div className={styles.histStat}><span className={styles.histStatLabel}>Recorrido</span><span className={styles.histStatValue}>{(r.Km_final - r.Km_inicio).toLocaleString()} km</span></div>}
-                              </div>
-                              {r.Recarga_Combustible && (
-                                <div className={styles.histFuelRow}>
-                                  <span>⛽ {r.Galones ?? '—'} gal</span>
-                                  <span>S/ {r.Costo ?? '—'}</span>
-                                  {r.Km_recarga && <span>Km: {r.Km_recarga.toLocaleString()}</span>}
-                                </div>
-                              )}
-                              {r.Observaciones && <p className={styles.histObs}><strong>Obs:</strong> {r.Observaciones}</p>}
-                              {r.Observaciones_Supervisor && <p className={styles.histObsSup}><strong>💬</strong> {r.Observaciones_Supervisor}</p>}
-                              <button
-                                className={checked ? styles.checkBtnDone : styles.checkBtn}
-                                onClick={e => { e.stopPropagation(); handleCheck(r); }}
-                                disabled={!kmOk || checkeando === r.id}
-                                style={{marginTop:8,width:'100%',padding:'10px'}}
-                              >
-                                {checkeando === r.id ? '…' : checked ? '✓ Verificado' : 'Verificar registro'}
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </>
-                  )
-                }
-              </>
-            )}
-
-            {/* ── Gráficas (sub-tab) ── */}
-            {tabHist === 'graficas' && (
-              <>
-                {/* Filtro global */}
-                <div className={styles.graficaCard}>
-                  <div className={styles.rangoFechaRow}>
-                    <div className={styles.rangoFechaItem}>
-                      <span className={styles.rangoFechaLabel}>Desde</span>
-                      <input type="date" className={styles.filtroInput} value={graficaFiltro.desde}
-                        max={graficaFiltro.hasta}
-                        onChange={e=>setGraficaFiltro(prev=>({...prev,preset:'custom',desde:e.target.value}))} />
-                    </div>
-                    <div className={styles.rangoFechaItem}>
-                      <span className={styles.rangoFechaLabel}>Hasta</span>
-                      <input type="date" className={styles.filtroInput} value={graficaFiltro.hasta}
-                        min={graficaFiltro.desde} max={hoyISO()}
-                        onChange={e=>setGraficaFiltro(prev=>({...prev,preset:'custom',hasta:e.target.value}))} />
-                    </div>
-                    <div className={styles.rangoFechaItem}>
-                      <span className={styles.rangoFechaLabel}>Proyecto</span>
-                      <select className={styles.filtroSelect} value={filtroProyecto} onChange={e=>setFiltroProyecto(e.target.value)}>
-                        <option value="">Todos</option>
-                        {proyectosDisp.map(p=><option key={p} value={p}>{p}</option>)}
-                      </select>
-                    </div>
-                    <div className={styles.rangoFechaItem}>
-                      <span className={styles.rangoFechaLabel}>Vehículo</span>
-                      <MultiSelectVehiculos
-                        opciones={vehiculosDisp}
-                        seleccionados={filtroVehiculos}
-                        onChange={setFiltroVehiculos}
-                      />
-                    </div>
-                  </div>
-                </div>
-
                 <div className={styles.subTabs}>
-                  {[['km','📏 Km Diario'],['combustible','⛽ Combustible'],['conductor','👤 Por Conductor']].map(([id,label]) => (
+                  {[['km','📏 Km Diario'],['combustible','⛽ Combustible'],['conductor','👤 Por Conductor'],['flota','🚚 Flota']].map(([id,label]) => (
                     <button key={id} className={`${styles.subTab} ${tabGrafica===id?styles.subTabActive:''}`} onClick={()=>setTabGrafica(id)}>{label}</button>
                   ))}
                 </div>
@@ -1323,6 +1182,7 @@ const AdminDashboard = ({ usuario, onLogout }) => {
                   <>
                     <div className={styles.graficaCard}>
                       <p className={styles.seccionTitulo}>Km recorridos por día</p>
+                      <p style={{fontSize:11,color:'#94a3b8',margin:'0 0 4px'}}>Click en una barra para filtrar el resto de la vista por ese día.</p>
                       {datosKm.length===0 ? <p className={styles.vacio}>Sin datos para el período seleccionado.</p> : (
                         <ResponsiveContainer width="100%" height={260}>
                           <BarChart data={datosKm} margin={{top:22,right:10,left:10,bottom:10}}>
@@ -1331,7 +1191,8 @@ const AdminDashboard = ({ usuario, onLogout }) => {
                             <YAxis tick={{fontSize:10}} unit=" km"
                               label={{value:'Km',angle:-90,position:'insideLeft',offset:10,style:{fontSize:10,fill:'#888'}}} />
                             <Tooltip labelFormatter={fmtTooltipFecha} formatter={v=>[`${v.toLocaleString()} km`,'Recorrido']} />
-                            <Bar dataKey="km" name="Km" fill="#1a3a6b" radius={[4,4,0,0]}>
+                            <Bar dataKey="km" name="Km" fill="#1a3a6b" radius={[4,4,0,0]} cursor="pointer"
+                              onClick={(data) => toggleCrossFilter('fecha', data.fecha, fmtTooltipFecha(data.fecha))}>
                               <LabelList dataKey="km" position="top" style={{fontSize:9,fill:'#374151'}}
                                 formatter={v=>v>0?v.toLocaleString():''} />
                             </Bar>
@@ -1370,6 +1231,7 @@ const AdminDashboard = ({ usuario, onLogout }) => {
                       {/* Galones */}
                       <div className={styles.graficaCard}>
                         <p className={styles.seccionTitulo}>Galones cargados por día</p>
+                        <p style={{fontSize:11,color:'#94a3b8',margin:'0 0 4px'}}>Click en una barra para filtrar el resto de la vista por ese día.</p>
                         <ResponsiveContainer width="100%" height={240}>
                           <BarChart data={datosGraficas} margin={{top:22,right:10,left:10,bottom:10}}>
                             <CartesianGrid strokeDasharray="3 3" stroke="#f0f3f8" />
@@ -1377,7 +1239,8 @@ const AdminDashboard = ({ usuario, onLogout }) => {
                             <YAxis tick={{fontSize:10}} unit=" gal"
                               label={{value:'Gal',angle:-90,position:'insideLeft',offset:10,style:{fontSize:10,fill:'#888'}}} />
                             <Tooltip content={<TooltipGalones />} />
-                            <Bar dataKey="galones" name="Galones" fill="#22c55e" radius={[4,4,0,0]}>
+                            <Bar dataKey="galones" name="Galones" fill="#22c55e" radius={[4,4,0,0]} cursor="pointer"
+                              onClick={(data) => toggleCrossFilter('fecha', data.fecha, fmtTooltipFecha(data.fecha))}>
                               <LabelList dataKey="galones" position="top" style={{fontSize:9,fill:'#374151'}}
                                 formatter={v=>v>0?`${v} gal`:''} />
                             </Bar>
@@ -1481,6 +1344,7 @@ const AdminDashboard = ({ usuario, onLogout }) => {
 
                     <div className={styles.graficaCard}>
                       <p className={styles.graficaTitulo}>Km acumulados por conductor</p>
+                      <p style={{fontSize:11,color:'#94a3b8',margin:'0 0 4px'}}>Click en una barra para filtrar el resto de la vista por ese conductor.</p>
                       {datosConductor.lista.length === 0
                         ? <p className={styles.vacio}>Sin datos para el período seleccionado.</p>
                         : (
@@ -1503,7 +1367,8 @@ const AdminDashboard = ({ usuario, onLogout }) => {
                               ]}
                               labelFormatter={()=>''}
                             />
-                            <Bar dataKey="km" name="Km recorridos" radius={[0,4,4,0]} maxBarSize={36}>
+                            <Bar dataKey="km" name="Km recorridos" radius={[0,4,4,0]} maxBarSize={36} cursor="pointer"
+                              onClick={(data) => toggleCrossFilter('conductor', data.nombre, data.nombre)}>
                               {datosConductor.lista.map((c, i) => {
                                 const idx = datosConductor.todosConductores.indexOf(c.nombre);
                                 return <Cell key={c.nombre} fill={COLORES[idx % COLORES.length]} />;
@@ -1572,9 +1437,402 @@ const AdminDashboard = ({ usuario, onLogout }) => {
                     )}
                   </>
                 )}
+
+                {tabGrafica === 'flota' && (
+                  <div className={styles.analiticaGrid}>
+                    <div className={styles.graficaCard}>
+                      <p className={styles.graficaTitulo}>Estado de la flota</p>
+                      {datosEstadoFlota.length === 0 ? <p className={styles.vacio}>Sin vehículos para este proyecto.</p> : (
+                        <ResponsiveContainer width="100%" height={220}>
+                          <PieChart>
+                            <Pie data={datosEstadoFlota} dataKey="cantidad" nameKey="estado" cx="50%" cy="50%"
+                              innerRadius={50} outerRadius={80} paddingAngle={2}
+                              label={({estado, cantidad}) => `${cantidad}`}>
+                              {datosEstadoFlota.map(d => <Cell key={d.estado} fill={d.color} />)}
+                            </Pie>
+                            <Tooltip formatter={(v,name)=>[`${v} vehículo${v!==1?'s':''}`, name]} />
+                            <Legend wrapperStyle={{fontSize:11}} />
+                          </PieChart>
+                        </ResponsiveContainer>
+                      )}
+                    </div>
+
+                    <div className={styles.graficaCard}>
+                      <p className={styles.graficaTitulo}>Top vehículos por km recorrido</p>
+                      <p style={{fontSize:11,color:'#94a3b8',margin:'0 0 4px'}}>Click en una barra para filtrar el resto de la vista por ese vehículo.</p>
+                      {datosVehiculo.length === 0 ? <p className={styles.vacio}>Sin datos para el período seleccionado.</p> : (
+                        <ResponsiveContainer width="100%" height={Math.max(180, Math.min(datosVehiculo.length,10) * 42)}>
+                          <BarChart layout="vertical" data={datosVehiculo.slice(0,10)} margin={{top:8,right:50,left:10,bottom:8}}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#f0f3f8" horizontal={false} />
+                            <XAxis type="number" tick={{fontSize:10}} unit=" km" tickFormatter={v=>v.toLocaleString()} />
+                            <YAxis type="category" dataKey="vehiculo" tick={{fontSize:11, fontWeight:600, fill:'#374151'}} width={70} />
+                            <Tooltip formatter={(v,_,p)=>[`${v.toLocaleString()} km · ${p.payload.galones||0} gal · S/ ${(p.payload.costo||0).toLocaleString('es-PE',{minimumFractionDigits:2})}`,'Vehículo']} labelFormatter={()=>''} />
+                            <Bar dataKey="km" name="Km recorrido" fill="#3b82f6" radius={[0,4,4,0]} maxBarSize={30} cursor="pointer"
+                              onClick={(data) => toggleCrossFilter('vehiculo', data.vehiculo, data.vehiculo)}>
+                              <LabelList dataKey="km" position="right" style={{fontSize:10, fill:'#374151', fontWeight:600}} formatter={v=>v>0?v.toLocaleString():''} />
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      )}
+                    </div>
+
+                    {!filtroProyecto && (
+                      <div className={styles.graficaCard}>
+                        <p className={styles.graficaTitulo}>Gasto por proyecto</p>
+                        {datosGastoProyecto.length === 0 ? <p className={styles.vacio}>Sin gastos registrados en el período.</p> : (
+                          <ResponsiveContainer width="100%" height={Math.max(140, datosGastoProyecto.length * 42)}>
+                            <BarChart layout="vertical" data={datosGastoProyecto} margin={{top:8,right:60,left:10,bottom:8}}>
+                              <CartesianGrid strokeDasharray="3 3" stroke="#f0f3f8" horizontal={false} />
+                              <XAxis type="number" tick={{fontSize:10}} tickFormatter={v=>`S/${v.toLocaleString()}`} />
+                              <YAxis type="category" dataKey="proyecto" tick={{fontSize:11, fontWeight:600, fill:'#374151'}} width={100} />
+                              <Tooltip formatter={v=>[`S/ ${Number(v).toLocaleString('es-PE',{minimumFractionDigits:2})}`,'Gasto']} labelFormatter={()=>''} />
+                              <Bar dataKey="costo" name="Gasto" fill="#f97316" radius={[0,4,4,0]} maxBarSize={30}>
+                                <LabelList dataKey="costo" position="right" style={{fontSize:10, fill:'#374151', fontWeight:600}} formatter={v=>v>0?`S/ ${v.toLocaleString()}`:''} />
+                              </Bar>
+                            </BarChart>
+                          </ResponsiveContainer>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* ── Drill-down: registros detrás del filtro/selección actual ── */}
+                {(() => {
+                  const lista = [...registrosAnalitica].sort((a,b) => (b.Title||'').localeCompare(a.Title||''));
+                  const truncado = lista.length > 200;
+                  const visibles = truncado ? lista.slice(0,200) : lista;
+                  return (
+                    <div className={styles.graficaCard}>
+                      <p className={styles.graficaTitulo}>
+                        {crossFilter ? `Registros — ${crossFilter.label}` : 'Registros del período filtrado'} ({lista.length})
+                      </p>
+                      {visibles.length === 0 ? <p className={styles.vacio}>Sin registros para los filtros seleccionados.</p> : (
+                        <>
+                          <div className={`${styles.tablaWrapper} ${styles.desktopOnly}`}>
+                            <table className={styles.tabla}>
+                              <thead><tr><th>Fecha</th><th>Conductor</th><th>Vehículo</th><th>Proyecto</th><th>Registros</th><th>Check</th></tr></thead>
+                              <tbody>
+                                {visibles.map(r => {
+                                  const kmOk = r.Km_inicio != null && r.Km_final != null;
+                                  const checked = !!r.Check_Supervisor;
+                                  return (
+                                    <tr key={r.id} className={checked ? styles.rowVerificado : ''} style={{cursor:'pointer'}} onClick={() => setDetalle(r)}>
+                                      <td><strong>{fmtFecha(r.Title)}</strong></td>
+                                      <td>{(r.Conductor||'—').split(' ').slice(0,2).join(' ')}</td>
+                                      <td>{r.Vehiculo_ID||'—'}</td>
+                                      <td style={{fontSize:'0.78rem',color:'#64748b'}}>{r.Proyecto||'—'}</td>
+                                      <td>
+                                        <div className={styles.registroIconos}>
+                                          {r.Km_inicio != null && <span className={`${styles.ic} ${styles.icIni}`}>🌅 {r.Km_inicio.toLocaleString()}</span>}
+                                          {r.Km_final  != null && <span className={`${styles.ic} ${styles.icFin}`}>🌆 {r.Km_final.toLocaleString()}</span>}
+                                          {kmOk && <span className={`${styles.ic} ${styles.icRec}`}>↗ {(r.Km_final - r.Km_inicio).toLocaleString()} km</span>}
+                                          {r.Recarga_Combustible && <span className={`${styles.ic} ${styles.icComb}`}>⛽ {r.Galones ?? ''}gal</span>}
+                                        </div>
+                                      </td>
+                                      <td onClick={e => e.stopPropagation()}>
+                                        {!kmOk
+                                          ? <span className={styles.badgeGris} style={{fontSize:'0.65rem',padding:'2px 5px'}}>—</span>
+                                          : checked
+                                          ? <button className={styles.checkBtnDoneXs} onClick={() => handleCheck(r)} disabled={checkeando === r.id}>{checkeando === r.id ? '…' : '✓'}</button>
+                                          : <button className={styles.checkBtnXs} onClick={() => handleCheck(r)} disabled={checkeando === r.id}>{checkeando === r.id ? '…' : 'Check'}</button>
+                                        }
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                          <div className={styles.mobileOnly}>
+                            {visibles.map(r => (
+                              <RegistroCard key={r.id} r={r} onVer={setDetalle} onCheck={handleCheck} checkeando={checkeando} onQuickObs={handleQuickObs} />
+                            ))}
+                          </div>
+                          {truncado && <p className={styles.vacio} style={{marginTop:8}}>Mostrando los 200 más recientes de {lista.length} — usa Historial → Lista para el listado completo.</p>}
+                        </>
+                      )}
+                    </div>
+                  );
+                })()}
               </>
             )}
-            </>)}
+
+            {tabDash === 'conductores' && (
+              <>
+                {datosConductor.lista.length > 0 && (
+                  <div className={styles.graficaCard}>
+                    <p className={styles.graficaTitulo}>Km recorridos en el período filtrado</p>
+                    <ResponsiveContainer width="100%" height={Math.max(160, Math.min(datosConductor.lista.length,8) * 42)}>
+                      <BarChart layout="vertical" data={datosConductor.lista.slice(0,8)} margin={{top:8,right:60,left:10,bottom:8}}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f0f3f8" horizontal={false} />
+                        <XAxis type="number" tick={{fontSize:10}} unit=" km" tickFormatter={v=>v.toLocaleString()} />
+                        <YAxis type="category" dataKey="nombreCorto" tick={{fontSize:11, fontWeight:600, fill:'#374151'}} width={90} />
+                        <Tooltip formatter={(v)=>[`${v.toLocaleString()} km`,'Km recorridos']} labelFormatter={()=>''} />
+                        <Bar dataKey="km" name="Km recorridos" fill="#1a3a6b" radius={[0,4,4,0]} maxBarSize={30}>
+                          <LabelList dataKey="km" position="right" style={{fontSize:10, fill:'#374151', fontWeight:600}} formatter={v=>v>0?v.toLocaleString():''} />
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+                <div className={styles.tablaWrapper}>
+                <table className={styles.tabla}>
+                  <thead><tr><th>Nombre</th><th>DNI</th><th>Correo</th><th>Cargo</th><th>Proyecto</th></tr></thead>
+                  <tbody>
+                    {conductores.map(c => {
+                      const cargo = (c.Cargo||'').toLowerCase().trim();
+                      const badge = cargo==='supervisor'
+                        ? <span className={styles.badgeAmarillo}>Supervisor</span>
+                        : cargo==='mantenimiento'
+                        ? <span className={styles.badgeRojo}>Mantenimiento</span>
+                        : <span className={styles.badgeVerde}>Conductor</span>;
+                      return (
+                        <tr key={c.id}>
+                          <td><strong>{c.Title}</strong></td>
+                          <td>{c.ID_conductor||'—'}</td>
+                          <td style={{fontSize:'0.75rem'}}>{c.Correo||'—'}</td>
+                          <td>{badge}</td>
+                          <td>{c.Proyecto||'—'}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                </div>
+              </>
+            )}
+
+            {tabDash === 'vehiculos' && (
+              <>
+                <div className={styles.analiticaGrid}>
+                  <div className={styles.graficaCard}>
+                    <p className={styles.graficaTitulo}>Estado de la flota</p>
+                    {datosEstadoFlota.length === 0 ? <p className={styles.vacio}>Sin vehículos para este proyecto.</p> : (
+                      <ResponsiveContainer width="100%" height={200}>
+                        <PieChart>
+                          <Pie data={datosEstadoFlota} dataKey="cantidad" nameKey="estado" cx="50%" cy="50%"
+                            innerRadius={45} outerRadius={75} paddingAngle={2}
+                            label={({cantidad}) => `${cantidad}`}>
+                            {datosEstadoFlota.map(d => <Cell key={d.estado} fill={d.color} />)}
+                          </Pie>
+                          <Tooltip formatter={(v,name)=>[`${v} vehículo${v!==1?'s':''}`, name]} />
+                          <Legend wrapperStyle={{fontSize:11}} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    )}
+                  </div>
+                  {datosVehiculo.length > 0 && (
+                    <div className={styles.graficaCard}>
+                      <p className={styles.graficaTitulo}>Top vehículos por km (período filtrado)</p>
+                      <ResponsiveContainer width="100%" height={Math.max(160, Math.min(datosVehiculo.length,8) * 42)}>
+                        <BarChart layout="vertical" data={datosVehiculo.slice(0,8)} margin={{top:8,right:50,left:10,bottom:8}}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#f0f3f8" horizontal={false} />
+                          <XAxis type="number" tick={{fontSize:10}} unit=" km" tickFormatter={v=>v.toLocaleString()} />
+                          <YAxis type="category" dataKey="vehiculo" tick={{fontSize:11, fontWeight:600, fill:'#374151'}} width={70} />
+                          <Tooltip formatter={(v)=>[`${v.toLocaleString()} km`,'Km recorrido']} labelFormatter={()=>''} />
+                          <Bar dataKey="km" name="Km recorrido" fill="#3b82f6" radius={[0,4,4,0]} maxBarSize={28}>
+                            <LabelList dataKey="km" position="right" style={{fontSize:10, fill:'#374151', fontWeight:600}} formatter={v=>v>0?v.toLocaleString():''} />
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
+                </div>
+                <div className={styles.tablaWrapper}>
+                <table className={styles.tabla}>
+                  <thead><tr><th>Placa</th><th>Modelo</th><th>Estado</th><th>Proyecto</th><th>Subproyecto</th><th>Km actual</th></tr></thead>
+                  <tbody>
+                    {vehiculos.map(v => (
+                      <tr key={v.id}>
+                        <td><strong>{v.Title||v.Placa}</strong></td>
+                        <td>{v.Modelo||'—'}</td>
+                        <td>{estadoVehiculo(v.Estado)}</td>
+                        <td>{v.Proyecto||'—'}</td>
+                        <td>{v.Subproyecto||'—'}</td>
+                        <td>{v.Km_actual!=null?v.Km_actual.toLocaleString():'—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {/* ════════════ HISTORIAL ════════════ */}
+        {tab === 'historial' && (
+          <>
+            {/* Sub-tabs principales: Registros | Solicitudes */}
+            <div className={styles.subTabs}>
+              {[['registros','📋 Registros'],['solicitudes','💰 Solicitudes']].map(([id,label]) => (
+                <button key={id} className={`${styles.subTab} ${tabHistMain===id?styles.subTabActive:''}`} onClick={()=>setTabHistMain(id)}>{label}</button>
+              ))}
+            </div>
+
+            {/* ── Sub-tab: Registros ── */}
+            {tabHistMain === 'registros' && (
+              <>
+                {/* Presets de tiempo */}
+                <div className={styles.filtros} style={{marginBottom:8}}>
+                  <div className={styles.filtroBtns}>
+                    {[['hoy','Hoy'],['ayer','Ayer'],['semana','Semana'],['mes','Mes'],['todo','Todo']].map(([p,l]) => (
+                      <button key={p} className={`${styles.filtroBtn} ${histPreset===p?styles.filtroBtnActive:''}`}
+                        onClick={() => aplicarPresetHist(p)}>{l}</button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Rango personalizado + filtros + PDF */}
+                <div className={styles.filtros} style={{marginBottom:14}}>
+                  <div className={styles.rangoFechaRow}>
+                    <div className={styles.rangoFechaItem}>
+                      <span className={styles.rangoFechaLabel}>Desde</span>
+                      <input type="date" className={styles.filtroInput} value={histDesde}
+                        max={histHasta || undefined}
+                        onChange={e => { setHistDesde(e.target.value); setHistPreset('custom'); }} />
+                    </div>
+                    <div className={styles.rangoFechaItem}>
+                      <span className={styles.rangoFechaLabel}>Hasta</span>
+                      <input type="date" className={styles.filtroInput} value={histHasta}
+                        min={histDesde || undefined} max={hoyISO()}
+                        onChange={e => { setHistHasta(e.target.value); setHistPreset('custom'); }} />
+                    </div>
+                  </div>
+                  <select className={styles.filtroSelect} value={histProyecto} onChange={e=>setHistProyecto(e.target.value)}>
+                    <option value="">Todos los proyectos</option>
+                    {proyectosDisp.map(p=><option key={p} value={p}>{p}</option>)}
+                  </select>
+                  <select className={styles.filtroSelect} value={histConductor} onChange={e=>setHistConductor(e.target.value)}>
+                    <option value="">Todos los conductores</option>
+                    {conductoresDisp.map(c=><option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <span className={styles.conteo}>
+                    {registrosHist.length} registros
+                    {histTotalPags > 1 && ` · pág. ${histPagina}/${histTotalPags}`}
+                  </span>
+                  <button className={styles.refreshBtn} onClick={() => refrescarRegistros(histDesde, histHasta)} disabled={cargando} title="Actualizar datos">
+                    {cargando ? '…' : '↻'} Actualizar
+                  </button>
+                  {registrosHist.length > 0 && (
+                    <button className={styles.pdfBtn} onClick={descargarPDF}>⬇ PDF</button>
+                  )}
+                </div>
+
+                {registrosHist.length === 0
+                  ? <p className={styles.vacio}>Sin registros para el período seleccionado.</p>
+                  : (
+                    <>
+                      {/* Tabla desktop */}
+                      <div className={`${styles.tablaWrapper} ${styles.desktopOnly}`}>
+                        <table className={styles.tabla}>
+                          <thead>
+                            <tr>
+                              <th>Fecha</th><th>Conductor</th><th>Vehículo</th><th>Proyecto</th>
+                              <th>Km Ini</th><th>Km Fin</th><th>Recorrido</th>
+                              <th>⛽ Gal</th><th>Costo</th>
+                              <th>Obs. conductor</th><th>Obs. supervisor</th><th>Check</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {registrosHistPag.map(r => {
+                              const kmOk    = r.Km_inicio != null && r.Km_final != null;
+                              const checked = !!r.Check_Supervisor;
+                              return (
+                                <tr key={r.id} className={checked ? styles.rowVerificado : ''} style={{cursor:'pointer'}} onClick={() => setDetalle(r)}>
+                                  <td><strong>{fmtFecha(r.Title)}</strong></td>
+                                  <td>{r.Conductor||'—'}</td>
+                                  <td>{r.Vehiculo_ID||'—'}</td>
+                                  <td>{r.Proyecto||'—'}</td>
+                                  <td>{r.Km_inicio != null ? r.Km_inicio.toLocaleString() : '—'}</td>
+                                  <td>{r.Km_final  != null ? r.Km_final.toLocaleString()  : '—'}</td>
+                                  <td>{kmOk ? `${(r.Km_final - r.Km_inicio).toLocaleString()} km` : '—'}</td>
+                                  <td>{r.Galones != null ? r.Galones : '—'}</td>
+                                  <td>{r.Costo ? `S/ ${r.Costo}` : '—'}</td>
+                                  <td className={styles.tdObs}>{r.Observaciones||'—'}</td>
+                                  <td className={styles.tdObs}>{r.Observaciones_Supervisor||'—'}</td>
+                                  <td onClick={e => e.stopPropagation()}>
+                                    {!kmOk
+                                      ? <span className={styles.badgeGris} style={{fontSize:'0.65rem',padding:'2px 5px'}}>—</span>
+                                      : checked
+                                      ? <button className={styles.checkBtnDoneXs} onClick={() => handleCheck(r)} disabled={checkeando === r.id}>{checkeando === r.id ? '…' : '✓'}</button>
+                                      : <button className={styles.checkBtnXs} onClick={() => handleCheck(r)} disabled={checkeando === r.id}>{checkeando === r.id ? '…' : 'Check'}</button>
+                                    }
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Cards móvil */}
+                      <div className={styles.mobileOnly}>
+                        {registrosHistPag.map(r => {
+                          const kmOk    = r.Km_inicio != null && r.Km_final != null;
+                          const checked = !!r.Check_Supervisor;
+                          return (
+                            <div key={r.id} className={styles.histCard} onClick={() => setDetalle(r)}>
+                              <div className={styles.histCardHeader}>
+                                <span className={styles.histCardTitle}>{fmtFecha(r.Title)} — {r.Vehiculo_ID||'—'}</span>
+                                <div className={styles.histCardBadges}>
+                                  {r.Recarga_Combustible && <span className={styles.histBadge}>⛽</span>}
+                                  {checked
+                                    ? <span className={styles.histBadgeCheck}>✓ Verificado</span>
+                                    : <span className={styles.histBadgePend}>Pendiente</span>
+                                  }
+                                </div>
+                              </div>
+                              <p className={styles.histCardConductor}>{r.Conductor}</p>
+                              <div className={styles.histStats}>
+                                {r.Km_inicio != null && <div className={styles.histStat}><span className={styles.histStatLabel}>Km inicio</span><span className={styles.histStatValue}>{r.Km_inicio.toLocaleString()}</span></div>}
+                                {r.Km_final  != null && <div className={styles.histStat}><span className={styles.histStatLabel}>Km final</span><span className={styles.histStatValue}>{r.Km_final.toLocaleString()}</span></div>}
+                                {kmOk && <div className={styles.histStat}><span className={styles.histStatLabel}>Recorrido</span><span className={styles.histStatValue}>{(r.Km_final - r.Km_inicio).toLocaleString()} km</span></div>}
+                              </div>
+                              {r.Recarga_Combustible && (
+                                <div className={styles.histFuelRow}>
+                                  <span>⛽ {r.Galones ?? '—'} gal</span>
+                                  <span>S/ {r.Costo ?? '—'}</span>
+                                  {r.Km_recarga && <span>Km: {r.Km_recarga.toLocaleString()}</span>}
+                                </div>
+                              )}
+                              {r.Observaciones && <p className={styles.histObs}><strong>Obs:</strong> {r.Observaciones}</p>}
+                              {r.Observaciones_Supervisor && <p className={styles.histObsSup}><strong>💬</strong> {r.Observaciones_Supervisor}</p>}
+                              <button
+                                className={checked ? styles.checkBtnDone : styles.checkBtn}
+                                onClick={e => { e.stopPropagation(); handleCheck(r); }}
+                                disabled={!kmOk || checkeando === r.id}
+                                style={{marginTop:8,width:'100%',padding:'10px'}}
+                              >
+                                {checkeando === r.id ? '…' : checked ? '✓ Verificado' : 'Verificar registro'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Paginación historial */}
+                      {histTotalPags > 1 && (
+                        <div className={styles.pagination}>
+                          <button
+                            className={styles.pageBtn}
+                            onClick={() => setHistPagina(p => Math.max(1, p - 1))}
+                            disabled={histPagina === 1}
+                          >← Anterior</button>
+                          <span className={styles.pageInfo}>{histPagina} / {histTotalPags}</span>
+                          <button
+                            className={styles.pageBtn}
+                            onClick={() => setHistPagina(p => Math.min(histTotalPags, p + 1))}
+                            disabled={histPagina === histTotalPags}
+                          >Siguiente →</button>
+                        </div>
+                      )}
+                    </>
+                  )
+                }
+              </>
+            )}
 
             {/* ── Sub-tab: Solicitudes (historial) ── */}
             {tabHistMain === 'solicitudes' && (() => {

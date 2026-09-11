@@ -1044,6 +1044,46 @@
   letter-spacing: .04em;
 }
 
+.dashKpiDeltaUp,
+.dashKpiDeltaDown {
+  font-size: .68rem;
+  font-weight: 700;
+  margin-top: 1px;
+}
+.dashKpiDeltaUp   { color: #16a34a; }
+.dashKpiDeltaDown { color: #dc2626; }
+
+/* ── Chip de cross-filter activo ── */
+.crossFilterChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 6px 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 20px;
+  font-size: .78rem;
+  color: #1e3a8a;
+  width: fit-content;
+}
+.crossFilterChip button {
+  border: none;
+  background: #1a3a6b;
+  color: #fff;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: .7rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.crossFilterChip button:hover { background: #0a1e45; }
+
 /* Chart grid */
 .grafGrid {
   display: grid;

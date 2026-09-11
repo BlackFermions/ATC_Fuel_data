@@ -34,6 +34,36 @@
   margin: 3px 0 0;
 }
 
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px 0 4px;
+}
+
+.pageBtn {
+  padding: 7px 16px;
+  border-radius: 8px;
+  border: 1.5px solid #c7d2e8;
+  background: white;
+  color: #1a3a6b;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.pageBtn:hover:not(:disabled) { background: #f0f4ff; border-color: #93c5fd; }
+.pageBtn:disabled { opacity: 0.4; cursor: default; }
+
+.pageInfo {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #555;
+  min-width: 60px;
+  text-align: center;
+}
+
 .refreshBtn {
   padding: 8px 12px;
   border-radius: 8px;

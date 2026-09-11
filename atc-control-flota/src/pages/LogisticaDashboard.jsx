@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { getSolicitudes, getHistorialSupervisor, aprobarSolicitud, getConductores, getVehiculos, getStatsKm } from '../api/graphApi';
 import {
   ResponsiveContainer, BarChart, Bar,
-  LineChart, Line, Legend,
+  LineChart, Line, Legend, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, LabelList,
 } from 'recharts';
 import styles from './LogisticaDashboard.module.css';
@@ -25,6 +25,9 @@ const sf2 = (n) => n === 0 ? 0 : +Number(n).toPrecision(2);
 
 // Date embedded in km Title: "YYYY-MM-DD_PLACA_DNI"
 const regFecha = (reg) => (reg.Title || '').substring(0, 10);
+
+const ESTADO_COLORES = { 'Disponible':'#16a34a', 'En mantenimiento':'#d97706', 'Fuera de servicio':'#dc2626' };
+const MESES_ES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 
 const BadgeEstado = ({ estado }) => {
   const cls = {
@@ -62,6 +65,9 @@ const LogisticaDashboard = ({ usuario, onLogout }) => {
   const [filtroDia,        setFiltroDia]        = useState(hoyISO);
   const [filtroConductor,  setFiltroConductor]  = useState('');
   const [filtroVehiculo,   setFiltroVehiculo]   = useState('');
+  const [crossFilter,      setCrossFilter]      = useState(null); // { tipo: 'conductor'|'vehiculo'|'fecha', valor, label }
+  const toggleCrossFilter = (tipo, valor, label) =>
+    setCrossFilter(prev => (prev?.tipo === tipo && prev?.valor === valor) ? null : { tipo, valor, label });
   const [listaConductores, setListaConductores] = useState([]);
   const [listaVehiculos,   setListaVehiculos]   = useState([]);
   const [modalReg,         setModalReg]         = useState(null);
@@ -121,6 +127,7 @@ const LogisticaDashboard = ({ usuario, onLogout }) => {
 
   useEffect(() => { cargar(); }, []);
   useEffect(() => { setFotosExpanded(false); }, [modalReg]);
+  useEffect(() => { setCrossFilter(null); }, [filtroProyecto, filtroDesde, filtroHasta, filtroConductor, filtroVehiculo]);
 
   // Una vez que termina la carga rápida de hoy, carga el historial completo
   // en background para que el lookup de km_inicio previo funcione.
@@ -283,23 +290,50 @@ const LogisticaDashboard = ({ usuario, onLogout }) => {
       if (!matchReg(r)) return false;
       if (filtroDesde && f < filtroDesde) return false;
       if (filtroHasta && f > filtroHasta) return false;
+      if (crossFilter?.tipo === 'conductor' && r.Conductor   !== crossFilter.valor) return false;
+      if (crossFilter?.tipo === 'vehiculo'  && r.Vehiculo_ID !== crossFilter.valor) return false;
+      if (crossFilter?.tipo === 'fecha'     && f             !== crossFilter.valor) return false;
+      if (crossFilter?.tipo === 'mes'       && f.slice(0,7)  !== crossFilter.valor) return false;
       return true;
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [registros, filtroProyecto, filtroDesde, filtroHasta, filtroConductor, filtroVehiculo]);
+  }, [registros, filtroProyecto, filtroDesde, filtroHasta, filtroConductor, filtroVehiculo, crossFilter]);
+
+  // ── Período anterior comparable (para % de variación en los KPIs) ────────
+  const periodoAnterior = useMemo(() => {
+    if (!filtroDesde || !filtroHasta) return null; // 'todo' no tiene ventana anterior comparable
+    const d1 = new Date(filtroDesde), d2 = new Date(filtroHasta);
+    const dias = Math.round((d2 - d1) / 86400000) + 1;
+    const prevHasta = new Date(d1); prevHasta.setDate(prevHasta.getDate() - 1);
+    const prevDesde = new Date(prevHasta); prevDesde.setDate(prevDesde.getDate() - (dias - 1));
+    const iso = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    return { desde: iso(prevDesde), hasta: iso(prevHasta) };
+  }, [filtroDesde, filtroHasta]);
+
+  const regsGrafAnterior = useMemo(() => {
+    if (!periodoAnterior) return [];
+    const matchReg = mkRegMatcher(filtroConductor, filtroVehiculo);
+    return registros.filter(r => {
+      const f = regFecha(r);
+      if (!f || f < periodoAnterior.desde || f > periodoAnterior.hasta) return false;
+      if (filtroProyecto && r.Proyecto !== filtroProyecto) return false;
+      return matchReg(r);
+    });
+  }, [registros, periodoAnterior, filtroProyecto, filtroConductor, filtroVehiculo]);
 
   const fmtEje = (iso) => { const p=(iso||'').split('-'); return p.length===3?`${p[2]}/${p[1]}`:iso; };
+  const fmtMes = (ym) => { const [y,m] = (ym||'').split('-'); return m ? `${MESES_ES[Number(m)-1]} ${y}` : ym; };
   const corto  = (nombre) => (nombre||'').split(' ').slice(0,2).join(' ');
 
-  const kmPorDia = useMemo(() => {
+  const kmPorMes = useMemo(() => {
     const m = {};
     regsGraf.forEach(r => {
-      const f = regFecha(r);
+      const mes = regFecha(r).slice(0,7);
       const km = (Number(r.Km_final)>0 && Number(r.Km_inicio)>0) ? Number(r.Km_final)-Number(r.Km_inicio) : 0;
-      if (!m[f]) m[f] = { fecha: f, km: 0 };
-      m[f].km += km;
+      if (!m[mes]) m[mes] = { mes, km: 0 };
+      m[mes].km += km;
     });
-    return Object.values(m).sort((a,b)=>a.fecha.localeCompare(b.fecha));
+    return Object.values(m).sort((a,b)=>a.mes.localeCompare(b.mes));
   }, [regsGraf]);
 
   const kmPorConductor = useMemo(() => {
@@ -307,11 +341,36 @@ const LogisticaDashboard = ({ usuario, onLogout }) => {
     regsGraf.forEach(r => {
       const km = (Number(r.Km_final)>0 && Number(r.Km_inicio)>0) ? Number(r.Km_final)-Number(r.Km_inicio) : 0;
       const c = corto(r.Conductor);
-      if (!m[c]) m[c] = { conductor: c, km: 0 };
+      if (!m[c]) m[c] = { conductor: c, full: r.Conductor, km: 0 };
       m[c].km += km;
     });
     return Object.values(m).sort((a,b)=>b.km-a.km).slice(0,10);
   }, [regsGraf]);
+
+  const kmPorVehiculo = useMemo(() => {
+    const m = {};
+    regsGraf.forEach(r => {
+      const v = r.Vehiculo_ID; if (!v) return;
+      const km = (Number(r.Km_final)>0 && Number(r.Km_inicio)>0) ? Number(r.Km_final)-Number(r.Km_inicio) : 0;
+      if (!m[v]) m[v] = { vehiculo: v, km: 0, galones: 0, costo: 0 };
+      m[v].km += km;
+      if (r.Recarga_Combustible) {
+        m[v].galones += Number(r.Galones||0);
+        m[v].costo   += Number(r.Costo||0);
+      }
+    });
+    return Object.values(m).sort((a,b)=>b.km-a.km).slice(0,10);
+  }, [regsGraf]);
+
+  const datosEstadoFlota = useMemo(() => {
+    const base = filtroProyecto ? listaVehiculos.filter(v => v.Proyecto === filtroProyecto) : listaVehiculos;
+    const m = {};
+    base.forEach(v => {
+      const e = v.Estado || 'Sin estado';
+      m[e] = (m[e] || 0) + 1;
+    });
+    return Object.entries(m).map(([estado, cantidad]) => ({ estado, cantidad, color: ESTADO_COLORES[estado] || '#94a3b8' }));
+  }, [listaVehiculos, filtroProyecto]);
 
   const galonsPorDia = useMemo(() => {
     const m = {};
@@ -2464,17 +2523,51 @@ const LogisticaDashboard = ({ usuario, onLogout }) => {
         {/* ── Resumen KPIs ── */}
         <div className={styles.dashKpiRow}>
           {[
-            { label: 'Km totales',       val: regsGraf.reduce((a,r)=>{const k=Number(r.Km_final)-Number(r.Km_inicio);return a+(k>0?k:0);},0).toLocaleString()+' km' },
-            { label: 'Galones cargados', val: regsGraf.filter(r=>r.Recarga_Combustible).reduce((a,r)=>a+Number(r.Galones||0),0).toFixed(1)+' gal' },
-            { label: 'Costo combustible',val: 'S/ '+fmtMonto(regsGraf.filter(r=>r.Recarga_Combustible).reduce((a,r)=>a+Number(r.Costo||0),0)) },
-            { label: 'Vehículos activos',val: new Set(regsGraf.map(r=>r.Vehiculo_ID).filter(Boolean)).size+' unidades' },
-          ].map(({label,val})=>(
-            <div key={label} className={styles.dashKpi}>
-              <span className={styles.dashKpiVal}>{val}</span>
-              <span className={styles.dashKpiLabel}>{label}</span>
-            </div>
-          ))}
+            {
+              label: 'Km totales',
+              actual: regsGraf.reduce((a,r)=>{const k=Number(r.Km_final)-Number(r.Km_inicio);return a+(k>0?k:0);},0),
+              anterior: regsGrafAnterior.reduce((a,r)=>{const k=Number(r.Km_final)-Number(r.Km_inicio);return a+(k>0?k:0);},0),
+              fmt: v => v.toLocaleString()+' km',
+            },
+            {
+              label: 'Galones cargados',
+              actual: regsGraf.filter(r=>r.Recarga_Combustible).reduce((a,r)=>a+Number(r.Galones||0),0),
+              anterior: regsGrafAnterior.filter(r=>r.Recarga_Combustible).reduce((a,r)=>a+Number(r.Galones||0),0),
+              fmt: v => v.toFixed(1)+' gal',
+            },
+            {
+              label: 'Costo combustible',
+              actual: regsGraf.filter(r=>r.Recarga_Combustible).reduce((a,r)=>a+Number(r.Costo||0),0),
+              anterior: regsGrafAnterior.filter(r=>r.Recarga_Combustible).reduce((a,r)=>a+Number(r.Costo||0),0),
+              fmt: v => 'S/ '+fmtMonto(v),
+            },
+            {
+              label: 'Vehículos activos',
+              actual: new Set(regsGraf.map(r=>r.Vehiculo_ID).filter(Boolean)).size,
+              anterior: new Set(regsGrafAnterior.map(r=>r.Vehiculo_ID).filter(Boolean)).size,
+              fmt: v => v+' unidades',
+            },
+          ].map(({label,actual,anterior,fmt})=>{
+            const delta = (periodoAnterior && anterior > 0) ? Math.round((actual-anterior)/anterior*100) : null;
+            return (
+              <div key={label} className={styles.dashKpi}>
+                <span className={styles.dashKpiVal}>{fmt(actual)}</span>
+                <span className={styles.dashKpiLabel}>{label}</span>
+                {delta !== null && (
+                  <span className={delta >= 0 ? styles.dashKpiDeltaUp : styles.dashKpiDeltaDown}>
+                    {delta >= 0 ? '▲' : '▼'} {Math.abs(delta)}% vs período anterior
+                  </span>
+                )}
+              </div>
+            );
+          })}
         </div>
+        {crossFilter && (
+          <div className={styles.crossFilterChip}>
+            Filtrado por: <strong>{crossFilter.label}</strong>
+            <button onClick={() => setCrossFilter(null)}>✕</button>
+          </div>
+        )}
         <TabFilterBar />
       </div>
 
@@ -2485,14 +2578,15 @@ const LogisticaDashboard = ({ usuario, onLogout }) => {
           {/* ── Sección Km recorrido ── */}
           <p className={styles.dashSectionTitle}>📏 Km recorrido</p>
           <div className={styles.grafGrid}>
-            <GrafCard title="Suma de Km recorrido por día" empty={kmPorDia.length===0}>
+            <GrafCard title="Suma de Km recorrido por mes" empty={kmPorMes.length===0}>
               <ResponsiveContainer width="100%" height={230}>
-                <BarChart data={kmPorDia} margin={{top:22,right:8,left:0,bottom:4}}>
+                <BarChart data={kmPorMes} margin={{top:22,right:8,left:0,bottom:4}}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f0f3f8" />
-                  <XAxis dataKey="fecha" tickFormatter={fmtEje} tick={{fontSize:10}} />
+                  <XAxis dataKey="mes" tickFormatter={fmtMes} tick={{fontSize:10}} />
                   <YAxis tick={{fontSize:10}} unit=" km" width={50} />
-                  <Tooltip contentStyle={tooltipStyle} formatter={v=>[`${v.toLocaleString()} km`,'Km']} labelFormatter={fmtFecha} />
-                  <Bar dataKey="km" fill="#1a3a6b" radius={[4,4,0,0]}>
+                  <Tooltip contentStyle={tooltipStyle} formatter={v=>[`${v.toLocaleString()} km`,'Km']} labelFormatter={fmtMes} />
+                  <Bar dataKey="km" fill="#1a3a6b" radius={[4,4,0,0]} cursor="pointer"
+                    onClick={(data) => toggleCrossFilter('mes', data.mes, fmtMes(data.mes))}>
                     <LabelList dataKey="km" position="top" style={{fontSize:9,fill:'#374151'}} formatter={v=>v>0?v.toLocaleString():''} />
                   </Bar>
                 </BarChart>
@@ -2506,7 +2600,8 @@ const LogisticaDashboard = ({ usuario, onLogout }) => {
                   <XAxis type="number" tick={{fontSize:9}} unit=" km" />
                   <YAxis type="category" dataKey="conductor" tick={{fontSize:10}} width={92} />
                   <Tooltip contentStyle={tooltipStyle} formatter={v=>[`${v.toLocaleString()} km`,'Km']} />
-                  <Bar dataKey="km" fill="#2563eb" radius={[0,4,4,0]}>
+                  <Bar dataKey="km" fill="#2563eb" radius={[0,4,4,0]} cursor="pointer"
+                    onClick={(data) => toggleCrossFilter('conductor', data.full, data.conductor)}>
                     <LabelList dataKey="km" position="right" style={{fontSize:9,fill:'#374151'}} formatter={v=>v.toLocaleString()} />
                   </Bar>
                 </BarChart>
@@ -2524,7 +2619,8 @@ const LogisticaDashboard = ({ usuario, onLogout }) => {
                   <XAxis dataKey="fecha" tickFormatter={fmtEje} tick={{fontSize:10}} />
                   <YAxis tick={{fontSize:10}} unit=" gal" width={44} />
                   <Tooltip contentStyle={tooltipStyle} formatter={v=>[`${Number(v).toFixed(2)} gal`,'Galones']} labelFormatter={fmtFecha} />
-                  <Bar dataKey="galones" fill="#0ea5e9" radius={[4,4,0,0]}>
+                  <Bar dataKey="galones" fill="#0ea5e9" radius={[4,4,0,0]} cursor="pointer"
+                    onClick={(data) => toggleCrossFilter('fecha', data.fecha, fmtFecha(data.fecha))}>
                     <LabelList dataKey="galones" position="top" style={{fontSize:9,fill:'#374151'}} formatter={v=>Number(v).toFixed(1)} />
                   </Bar>
                 </BarChart>
@@ -2538,7 +2634,8 @@ const LogisticaDashboard = ({ usuario, onLogout }) => {
                   <XAxis dataKey="fecha" tickFormatter={fmtEje} tick={{fontSize:10}} />
                   <YAxis tick={{fontSize:10}} tickFormatter={v=>`S/${v}`} width={52} />
                   <Tooltip contentStyle={tooltipStyle} formatter={v=>[`S/ ${fmtMonto(v)}`,'Costo']} labelFormatter={fmtFecha} />
-                  <Bar dataKey="costo" fill="#0f766e" radius={[4,4,0,0]}>
+                  <Bar dataKey="costo" fill="#0f766e" radius={[4,4,0,0]} cursor="pointer"
+                    onClick={(data) => toggleCrossFilter('fecha', data.fecha, fmtFecha(data.fecha))}>
                     <LabelList dataKey="costo" position="top" style={{fontSize:9,fill:'#374151'}} formatter={v=>v>0?`S/${Number(v).toFixed(0)}`:''} />
                   </Bar>
                 </BarChart>
@@ -2597,6 +2694,127 @@ const LogisticaDashboard = ({ usuario, onLogout }) => {
               </ResponsiveContainer>
             </GrafCard>
           </div>
+
+          {/* ── Sección Flota ── */}
+          <p className={styles.dashSectionTitle}>🚚 Flota</p>
+          <div className={styles.grafGrid}>
+            <GrafCard title="Estado de la flota" empty={datosEstadoFlota.length===0}>
+              <ResponsiveContainer width="100%" height={220}>
+                <PieChart>
+                  <Pie data={datosEstadoFlota} dataKey="cantidad" nameKey="estado" cx="50%" cy="50%"
+                    innerRadius={48} outerRadius={78} paddingAngle={2}
+                    label={({cantidad}) => `${cantidad}`}>
+                    {datosEstadoFlota.map(d => <Cell key={d.estado} fill={d.color} />)}
+                  </Pie>
+                  <Tooltip contentStyle={tooltipStyle} formatter={(v,name)=>[`${v} vehículo${v!==1?'s':''}`, name]} />
+                  <Legend wrapperStyle={{fontSize:11}} />
+                </PieChart>
+              </ResponsiveContainer>
+            </GrafCard>
+
+            <GrafCard title="Top vehículos por km recorrido" empty={kmPorVehiculo.length===0}>
+              <ResponsiveContainer width="100%" height={Math.max(200, kmPorVehiculo.length*44)}>
+                <BarChart data={kmPorVehiculo} layout="vertical" margin={{top:4,right:44,left:4,bottom:4}}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f0f3f8" horizontal={false} />
+                  <XAxis type="number" tick={{fontSize:9}} unit=" km" />
+                  <YAxis type="category" dataKey="vehiculo" tick={{fontSize:10}} width={70} />
+                  <Tooltip contentStyle={tooltipStyle}
+                    formatter={(v,_,p)=>[`${v.toLocaleString()} km · ${p.payload.galones.toFixed(1)} gal · S/ ${fmtMonto(p.payload.costo)}`,'Vehículo']} />
+                  <Bar dataKey="km" fill="#9333ea" radius={[0,4,4,0]} cursor="pointer"
+                    onClick={(data) => toggleCrossFilter('vehiculo', data.vehiculo, data.vehiculo)}>
+                    <LabelList dataKey="km" position="right" style={{fontSize:9,fill:'#374151'}} formatter={v=>v.toLocaleString()} />
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </GrafCard>
+          </div>
+
+          {/* ── Drill-down: registros detrás del filtro/selección actual ── */}
+          {(() => {
+            const lista = [...regsGraf].sort((a,b) => Number(b.id||0) - Number(a.id||0));
+            const truncado = lista.length > 200;
+            const visibles = truncado ? lista.slice(0,200) : lista;
+            return (
+              <>
+                <p className={styles.dashSectionTitle}>
+                  {crossFilter ? `📋 Registros — ${crossFilter.label}` : '📋 Registros del período filtrado'} ({lista.length})
+                </p>
+                {visibles.length === 0 ? (
+                  <div className={styles.stateWrap}>
+                    <span className={styles.stateIcon}>📋</span>
+                    <p>Sin registros para estos filtros.</p>
+                  </div>
+                ) : (
+                  <>
+                    <div className={styles.tableWrap}>
+                      <table className={styles.tabla}>
+                        <thead>
+                          <tr>
+                            <th>Fecha</th>
+                            <th>Conductor / Proyecto</th>
+                            <th>Placa</th>
+                            <th>Km Inicio</th>
+                            <th>Km Final</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {visibles.map(reg => {
+                            const tieneKmFinal = reg.Km_final && Number(reg.Km_final) > 0;
+                            return (
+                              <tr key={reg.id} className={styles.trClickable} onClick={() => setModalReg(reg)}>
+                                <td className={styles.tdMuted}>{fmtFecha(regFecha(reg))}</td>
+                                <td>
+                                  <strong>{reg.Conductor || '—'}</strong>
+                                  {reg.Proyecto && <span className={styles.tdProyecto}>{reg.Proyecto}</span>}
+                                </td>
+                                <td>{reg.Vehiculo_ID || '—'}</td>
+                                <td className={styles.tdNum}>{reg.Km_inicio ? `${Number(reg.Km_inicio).toLocaleString()} km` : '—'}</td>
+                                <td className={styles.tdNum}>
+                                  {tieneKmFinal
+                                    ? `${Number(reg.Km_final).toLocaleString()} km`
+                                    : <span className={styles.pendiente}>En ruta</span>}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className={styles.cards}>
+                      {visibles.map(reg => {
+                        const tieneKmFinal = reg.Km_final && Number(reg.Km_final) > 0;
+                        return (
+                          <div key={reg.id} className={styles.card} onClick={() => setModalReg(reg)}>
+                            <div className={styles.cardTop}>
+                              <div>
+                                <strong>{reg.Conductor || '—'}</strong>
+                                {reg.Proyecto && <span className={styles.cardProyecto}>{reg.Proyecto}</span>}
+                                <span className={styles.cardPlaca}>{reg.Vehiculo_ID}</span>
+                              </div>
+                              <span className={styles.cardFecha}>{fmtFecha(regFecha(reg))}</span>
+                            </div>
+                            <div className={styles.cardBody}>
+                              <div className={styles.cardRow}>
+                                <span>Km Inicio</span>
+                                <span>{reg.Km_inicio ? Number(reg.Km_inicio).toLocaleString() : '—'}</span>
+                              </div>
+                              <div className={styles.cardRow}>
+                                <span>Km Final</span>
+                                {tieneKmFinal
+                                  ? <span>{Number(reg.Km_final).toLocaleString()}</span>
+                                  : <span className={styles.pendiente}>En ruta</span>}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {truncado && <p className={styles.grafSubtitle}>Mostrando los 200 más recientes de {lista.length} — usa Registros diarios para el listado completo.</p>}
+                  </>
+                )}
+              </>
+            );
+          })()}
         </>
       )}
     </div>

@@ -59,8 +59,11 @@ export const getConductores = async () => {
   return data.conductores;
 };
 
-export const getHistorialSupervisor = async (desde = '') => {
-  const { data } = await api.post('/historial.php', { supervisor: true, ...(desde ? { desde } : {}) });
+export const getHistorialSupervisor = async (desde = '', hasta = '') => {
+  const payload = { supervisor: true };
+  if (desde) payload.desde = desde;
+  if (hasta) payload.hasta = hasta;
+  const { data } = await api.post('/historial.php', payload);
   if (!data.success) throw new Error(data.error);
   return data.registros;
 };

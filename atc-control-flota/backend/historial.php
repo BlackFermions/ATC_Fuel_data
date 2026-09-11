@@ -12,29 +12,40 @@ $input      = json_decode(file_get_contents('php://input'), true);
 $conductor  = trim($input['conductor']  ?? '');
 $placa      = trim($input['placa']      ?? '');
 $supervisor = !empty($input['supervisor']);
-$desde      = trim($input['desde']      ?? ''); // YYYY-MM-DD — filtra solo ese día
+$desde      = trim($input['desde']      ?? ''); // YYYY-MM-DD
+$hasta      = trim($input['hasta']      ?? ''); // YYYY-MM-DD
 
 if (!$supervisor && !$conductor) {
     echo json_encode(['success' => false, 'error' => 'Falta el conductor']);
     exit;
 }
 
-// Si se pasa una fecha, filtrar por startswith(Title, 'YYYY-MM-DD') — muy rápido porque Title es PK
-$filtroFecha = '';
-if ($desde && preg_match('/^\d{4}-\d{2}-\d{2}$/', $desde)) {
-    $desdeEsc    = str_replace("'", "''", $desde);
-    $filtroFecha = "&\$filter=startswith(fields%2FTitle%2C'" . rawurlencode($desdeEsc) . "')";
+// Construir filtro de fecha para Graph API
+// OData v4: los valores DateTimeOffset NO llevan comillas simples
+$filtroUrl = '';
+if ($desde && $hasta &&
+    preg_match('/^\d{4}-\d{2}-\d{2}$/', $desde) &&
+    preg_match('/^\d{4}-\d{2}-\d{2}$/', $hasta)) {
+    // Rango: filtra por createdDateTime (campo del sistema, siempre indexado)
+    $filter   = "createdDateTime ge {$desde}T00:00:00Z and createdDateTime le {$hasta}T23:59:59Z";
+    $filtroUrl = '&$filter=' . rawurlencode($filter);
+} elseif ($desde && preg_match('/^\d{4}-\d{2}-\d{2}$/', $desde)) {
+    // Un solo día — startswith sobre el Title (YYYY-MM-DD_...)
+    $filter   = "startswith(fields/Title,'" . str_replace("'", "''", $desde) . "')";
+    $filtroUrl = '&$filter=' . rawurlencode($filter);
 }
 
-// id desc → siempre devuelve los registros más recientes primero
+// Sin $orderby — SharePoint no garantiza ordenar por id en todos los casos.
+// Ordenamos en PHP tras obtener los datos.
 $url = "https://graph.microsoft.com/v1.0/sites/" . SITE_ID
      . "/lists/" . LIST_KILOMETRAJE
-     . "/items?expand=fields&\$top=500&\$orderby=id%20desc" . $filtroFecha;
+     . "/items?expand=fields&\$top=2000" . $filtroUrl;
 
 ['data' => $data, 'status' => $status] = graphRequest('GET', $url);
 
 if ($status !== 200) {
-    echo json_encode(['success' => false, 'error' => 'Error al obtener registros']);
+    $detalle = $data['error']['message'] ?? "HTTP $status";
+    echo json_encode(['success' => false, 'error' => "Error al obtener registros: $detalle"]);
     exit;
 }
 
@@ -48,7 +59,9 @@ foreach ($data['value'] ?? [] as $item) {
         ['id' => $item['id'], 'createdDateTime' => $item['createdDateTime']],
         $f
     );
-    if (count($registros) >= 500) break;
 }
+
+// Ordenar por Title desc (YYYY-MM-DD_... → más reciente primero)
+usort($registros, fn($a, $b) => strcmp($b['Title'] ?? '', $a['Title'] ?? ''));
 
 echo json_encode(['success' => true, 'registros' => $registros]);

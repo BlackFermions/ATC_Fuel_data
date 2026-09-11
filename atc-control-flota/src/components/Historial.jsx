@@ -12,6 +12,35 @@ const api = axios.create({ baseURL: import.meta.env.VITE_API_URL });
 
 const fmt = (v) => v ?? '—';
 
+const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const fmtFecha = (title) => {
+  const s = (title || '').split('_')[0];
+  if (!s) return '—';
+  const [y, m, d] = s.split('-');
+  if (!d) return s;
+  return `${d} ${MESES[parseInt(m, 10) - 1]} ${y}`;
+};
+
+const POR_PAGINA = 25;
+
+// Calcula el rango de fechas según el período seleccionado
+const calcRango = (periodo) => {
+  const ahora = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const toISO = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const hoy = toISO(ahora);
+  if (periodo === 'hoy')   return { desde: hoy, hasta: hoy };
+  if (periodo === 'semana') {
+    const d = new Date(ahora); d.setDate(ahora.getDate() - 6);
+    return { desde: toISO(d), hasta: hoy };
+  }
+  if (periodo === 'mes') {
+    const p = new Date(ahora.getFullYear(), ahora.getMonth(), 1);
+    return { desde: toISO(p), hasta: hoy };
+  }
+  return { desde: '', hasta: '' }; // 'todos' — sin restricción de fecha
+};
+
 const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
   const [registros,    setRegistros]    = useState([]);
   const [cargando,     setCargando]     = useState(true);
@@ -19,19 +48,22 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
   const [vistaGrafica, setVistaGrafica] = useState(false);
   const [checkeando,   setCheckeando]   = useState(null);
   const [confirm,      setConfirm]      = useState(null); // { registro } | null
+  const [pagina,       setPagina]       = useState(1);
 
   // Filtros
-  const [filtroPeriodo, setFiltroPeriodo] = useState('todos'); // 'hoy' | 'semana' | 'mes' | 'todos'
+  const [filtroPeriodo, setFiltroPeriodo] = useState('mes'); // 'hoy' | 'semana' | 'mes' | 'todos'
   const [filtroTipo,    setFiltroTipo]    = useState('todos'); // 'todos' | 'km' | 'combustible'
 
   const placa = vehiculoSeleccionado?.Placa || vehiculoSeleccionado?.Title || '';
 
-  const cargarHistorial = () => {
+  // Carga el historial pasando el rango de fechas al servidor
+  const cargarHistorial = (periodo = filtroPeriodo) => {
     setCargando(true);
     setError('');
+    const { desde, hasta } = calcRango(periodo);
     const payload = esSupervisor
-      ? { supervisor: true, placa }
-      : { conductor: usuario.Title, placa };
+      ? { supervisor: true, placa, ...(desde ? { desde, hasta } : {}) }
+      : { conductor: usuario.Title, placa, ...(desde ? { desde, hasta } : {}) };
     api.post('/historial.php', payload)
       .then(({ data }) => {
         if (data.success) setRegistros(data.registros);
@@ -42,8 +74,8 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
   };
 
   useEffect(() => {
-    cargarHistorial();
-  }, [usuario.Title, placa, esSupervisor]);
+    cargarHistorial(filtroPeriodo);
+  }, [usuario.Title, placa, esSupervisor, filtroPeriodo]);
 
   const handleCheck = (r) => setConfirm({ registro: r });
 
@@ -65,10 +97,10 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
     }
   };
 
-  // Aplicar filtros
+  // Aplicar filtros y ordenar por fecha desc
   const registrosFiltrados = useMemo(() => {
     const ahora = new Date();
-    return registros.filter(r => {
+    const filtered = registros.filter(r => {
       // Filtro periodo
       if (filtroPeriodo !== 'todos') {
         const fecha = new Date(r.createdDateTime);
@@ -86,7 +118,22 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
       if (filtroTipo === 'combustible' && !r.Recarga_Combustible)       return false;
       return true;
     });
+    filtered.sort((a, b) => {
+      const da = (a.Title || '').split('_')[0];
+      const db = (b.Title || '').split('_')[0];
+      return db.localeCompare(da); // más reciente primero
+    });
+    return filtered;
   }, [registros, filtroPeriodo, filtroTipo]);
+
+  // Reset a página 1 cuando cambian filtros o datos
+  useEffect(() => { setPagina(1); }, [filtroPeriodo, filtroTipo, registros]);
+
+  const totalPaginas = Math.ceil(registrosFiltrados.length / POR_PAGINA);
+  const registrosPagina = useMemo(
+    () => registrosFiltrados.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA),
+    [registrosFiltrados, pagina]
+  );
 
   // Datos para gráficas
   const datosKm = useMemo(() =>
@@ -94,7 +141,7 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
       .filter(r => r.Km_inicio || r.Km_final)
       .slice().reverse()
       .map(r => ({
-        fecha:   (r.Title || '').split('_')[0] || '—',
+        fecha:   fmtFecha(r.Title),
         inicio:  r.Km_inicio  ?? null,
         final:   r.Km_final   ?? null,
         recorrido: r.Km_inicio && r.Km_final ? r.Km_final - r.Km_inicio : null,
@@ -106,7 +153,7 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
       .filter(r => r.Recarga_Combustible)
       .slice().reverse()
       .map(r => ({
-        fecha:   (r.Title || '').split('_')[0] || '—',
+        fecha:   fmtFecha(r.Title),
         galones: r.Galones ?? 0,
         costo:   r.Costo   ?? 0,
       })),
@@ -132,7 +179,7 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
           <div style={{ display: 'flex', gap: 8 }}>
             <button
               className={styles.refreshBtn}
-              onClick={cargarHistorial}
+              onClick={() => cargarHistorial(filtroPeriodo)}
               disabled={cargando}
               title="Actualizar historial"
             >
@@ -169,7 +216,10 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
               ))}
             </div>
           </div>
-          <span className={styles.conteo}>{registrosFiltrados.length} registros</span>
+          <span className={styles.conteo}>
+            {registrosFiltrados.length} registros
+            {totalPaginas > 1 && ` · pág. ${pagina}/${totalPaginas}`}
+          </span>
         </div>
 
         {!registrosFiltrados.length && (
@@ -236,9 +286,9 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
                 </tr>
               </thead>
               <tbody>
-                {registrosFiltrados.map(r => (
+                {registrosPagina.map(r => (
                   <tr key={r.id}>
-                    <td>{(r.Title || '').split('_')[0]}</td>
+                    <td>{fmtFecha(r.Title)}</td>
                     {esSupervisor && <td>{fmt(r.Conductor)}</td>}
                     <td>{fmt(r.Vehiculo_ID)}</td>
                     <td>{fmt(r.Km_inicio)}</td>
@@ -272,10 +322,10 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
 
             {/* ── CARDS móvil ── */}
             <div className={`${styles.list} ${styles.mobileOnly}`}>
-              {registrosFiltrados.map(r => (
+              {registrosPagina.map(r => (
                 <div key={r.id} className={styles.card}>
                   <div className={styles.cardHeader}>
-                    <span className={styles.cardTitle}>{(r.Title || '').split('_')[0]} — {fmt(r.Vehiculo_ID)}</span>
+                    <span className={styles.cardTitle}>{fmtFecha(r.Title)} — {fmt(r.Vehiculo_ID)}</span>
                     <div className={styles.cardBadges}>
                       {r.Recarga_Combustible && <span className={styles.badge}>⛽ Recarga</span>}
                       {r.Check_Supervisor
@@ -312,6 +362,25 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
                 </div>
               ))}
             </div>
+
+            {/* Paginación */}
+            {totalPaginas > 1 && (
+              <div className={styles.pagination}>
+                <button
+                  className={styles.pageBtn}
+                  onClick={() => setPagina(p => Math.max(1, p - 1))}
+                  disabled={pagina === 1}
+                >← Anterior</button>
+                <span className={styles.pageInfo}>
+                  {pagina} / {totalPaginas}
+                </span>
+                <button
+                  className={styles.pageBtn}
+                  onClick={() => setPagina(p => Math.min(totalPaginas, p + 1))}
+                  disabled={pagina === totalPaginas}
+                >Siguiente →</button>
+              </div>
+            )}
           </>
         )}
       </div>
@@ -320,7 +389,7 @@ const Historial = ({ usuario, vehiculoSeleccionado, esSupervisor }) => {
     {confirm && (
       <ConfirmModal
         titulo={confirm.registro.Check_Supervisor ? '¿Quitar verificación?' : '¿Verificar registro?'}
-        detalle={`${(confirm.registro.Title || '').split('_')[0]}  •  ${confirm.registro.Conductor}  •  ${confirm.registro.Vehiculo_ID}`}
+        detalle={`${fmtFecha(confirm.registro.Title)}  •  ${confirm.registro.Conductor}  •  ${confirm.registro.Vehiculo_ID}`}
         labelConfirmar={confirm.registro.Check_Supervisor ? 'Sí, quitar' : 'Sí, verificar'}
         variante={confirm.registro.Check_Supervisor ? 'peligro' : 'exito'}
         onConfirm={confirmarCheck}
